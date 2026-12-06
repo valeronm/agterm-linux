@@ -120,7 +120,7 @@ extension ControlServer: CatalogStreamHost {
             switch gLibrary.originCatalogStore(window: request.args?.window, liveActive: self.originVersions.live == true) {
             case .failure(let refusal): finish(ControlResponse(ok: false, error: refusal.message(host: ProcessInfo.processInfo.hostName)))
             case .success(let origin):
-                self.refreshOriginEvidence { _ in
+                self.refreshOriginEvidence { [self] _ in
                     let catalog = self.originCatalog(origin.id, store: origin.store)
                     let host = catalog.operation(in: gLibrary) { [weak self] in self?.runOriginPlain($0, window: origin.id) ?? ControlResponse(ok: false) }
                     if request.cmd == .catalogOp {

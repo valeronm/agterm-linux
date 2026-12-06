@@ -225,7 +225,7 @@ extension AppController {
         library.attentionAcrossWindows.map { entry in
             let subtitle = library.attentionSubtitle(entry)
             let label = library.store(for: entry.window.id)?.listLabel(for: entry.session) ?? entry.session.displayName
-            return (row: LinuxPaletteRow(title: "\(label)  —  \(subtitle)", indicator: entry.session.agentIndicator), run: {
+            return (row: LinuxPaletteRow(title: "\(label)  —  \(subtitle)", indicator: entry.session.agentIndicator), run: { [self] in
                 MainTimer.schedule(after: 0) { [weak self] in
                     self?.selectAttention(windowID: entry.window.id, sessionID: entry.session.id)
                 }

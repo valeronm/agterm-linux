@@ -346,7 +346,7 @@ extension AppController {
         let controllerOrigin = customCommandOrigin
         let launcher = controllerOrigin.launcher
         return LinuxCustomCommandProcess.launch(command: cmd, context: context,
-                                         localWorkingDirectory: localCwd, launcher: launcher) { [weak self] failure in
+                                         localWorkingDirectory: localCwd, launcher: launcher) { [weak self, weak controllerOrigin] failure in
             runOnMain { [weak self, weak controllerOrigin] in
                 MainActor.assumeIsolated {
                     guard let self, let controllerOrigin,
