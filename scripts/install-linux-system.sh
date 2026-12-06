@@ -27,10 +27,8 @@ case " ${ID:-} ${ID_LIKE:-} " in
     ;;
 esac
 
-SWIFT_HOME="$(mise where swift 2>/dev/null || echo "$HOME/.local/share/mise/installs/swift/6.3.2")"
-export PATH="$SWIFT_HOME/usr/bin:$PATH"
-COMPAT="$(sh scripts/linux-swift-compat.sh)"
-export LD_LIBRARY_PATH="$COMPAT${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+mise where swift >/dev/null || { echo "swift not found; run mise install" >&2; exit 1; }
+eval "$(mise env -s bash)"
 
 # Commits past the tag go into build metadata so a DEB sorts them after the tagged release; a pacman
 # pkgver allows neither a hyphen nor a plus.

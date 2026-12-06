@@ -8,9 +8,9 @@
 # per-machine configuration. A no-op where the dynamic loader already resolves the
 # soname (stock Ubuntu 24.04, the swift:6.3.2 CI container) — nothing is linked there.
 #
-# Always prints the compat dir on stdout; callers prepend it to LD_LIBRARY_PATH
-# (an empty compat dir is harmless on the search path). Idempotent and fast, so it
-# is safe to run on every mise env resolution and every run-linux.sh invocation.
+# Always prints the compat dir on stdout for LD_LIBRARY_PATH (an empty compat dir is
+# harmless on the search path). Idempotent and fast, so it is safe to run on every mise
+# env resolution.
 set -eu
 
 COMPAT="${XDG_CACHE_HOME:-$HOME/.cache}/agterm/swift-compat"
