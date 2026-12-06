@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Personal install of agterm-linux: build Release, then drop the binary, the
 # agtermctl CLI, and a desktop entry into ~/.local. Requires the mise toolchain
-# (swift 6.3.2) and a vendored libghostty (run scripts/setup-linux.sh once).
+# and a vendored libghostty (run scripts/setup-linux.sh once).
 #
 # Note: the binary finds the vendored libghostty via an absolute rpath into
 # agterm-linux/vendor/ghostty/lib, so this is a personal install tied to this
@@ -9,14 +9,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# Locate the mise-managed Swift toolchain without hardcoding the install layout.
-SWIFT_HOME="$(mise where swift 2>/dev/null || echo "$HOME/.local/share/mise/installs/swift/6.3.2")"
-export PATH="$SWIFT_HOME/usr/bin:$PATH"
-# Bridge libxml2.so.2 / libncurses.so.6 for the Ubuntu Swift toolchain (no sudo).
-# scripts/linux-swift-compat.sh discovers the real sonames and provisions the shim
-# (a no-op where the loader already has them); it's the same helper mise.toml sources.
-COMPAT="$(sh "$(dirname "$0")/linux-swift-compat.sh")"
-export LD_LIBRARY_PATH="$COMPAT${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+mise where swift >/dev/null || { echo "swift not found; run mise install" >&2; exit 1; }
+eval "$(mise env -s bash)"
 
 BIN_DIR="$HOME/.local/bin"
 APP_DIR="$HOME/.local/share/applications"

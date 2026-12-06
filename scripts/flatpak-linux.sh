@@ -10,11 +10,8 @@ cd "$ROOT"
 
 command -v flatpak-builder >/dev/null || { echo "flatpak-builder not found — install it first" >&2; exit 1; }
 
-# The mise Swift toolchain + the soname compat shim (the same helper run-linux.sh and mise.toml use).
-SWIFT_HOME="$(mise where swift 2>/dev/null || echo "$HOME/.local/share/mise/installs/swift/6.3.2")"
-export PATH="$SWIFT_HOME/usr/bin:$PATH"
-COMPAT="$(sh "$ROOT/scripts/linux-swift-compat.sh")"
-export LD_LIBRARY_PATH="$COMPAT${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+mise where swift >/dev/null || { echo "swift not found; run mise install" >&2; exit 1; }
+eval "$(mise env -s bash)"
 
 echo "==> libghostty (idempotent; targets glibc 2.39 so the .so runs in the flatpak runtime)"
 "$ROOT/scripts/setup-linux.sh"
