@@ -386,6 +386,13 @@ Requirements:
 - zsh, required by the shared `agtermCore` tests.
 - Zig 0.17.0 for Ghostty and zmx (install with mise; set `GHOSTTY_ZIG` when not using mise).
 
+On Ubuntu, install the build packages with apt:
+
+```sh
+sudo apt install libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev libepoxy-dev pkg-config \
+  git curl ca-certificates xz-utils file zsh
+```
+
 ```sh
 scripts/setup-linux.sh
 cd agterm-linux && swift build
@@ -446,6 +453,7 @@ Local helper scripts:
 - `scripts/install-linux-system.sh` builds Release and installs it through the package manager: on Arch as the
   `agterm-linux-local` pacman package through `packaging/arch-local`, on Debian and Ubuntu as an `agterm-linux`
   DEB built with the mise-pinned nFPM.
+  It requires `patchelf`; ImageMagick is optional and rounds the app icon (`patchelf imagemagick` on Ubuntu/Debian).
 - `scripts/flatpak-linux.sh` builds and installs the local Flatpak manifest.
 - `scripts/test-linux-ui.sh` runs the GTK accessibility smoke suite locally under Xvfb (the same
   scenarios CI runs; works on dbus-broker hosts — the script pre-starts the AT-SPI registry).
