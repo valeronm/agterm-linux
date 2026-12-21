@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build agterm-linux in Release, stage the payload, and install it through the host's package manager:
 # a pacman package through packaging/arch-local on Arch, a DEB built from packaging/linux/nfpm.yml on
-# Debian and Ubuntu. Requires the mise toolchain and a vendored libghostty (scripts/setup-linux.sh).
+# Debian and Ubuntu. Requires patchelf, the mise toolchain and a vendored libghostty
+# (scripts/setup-linux.sh).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -29,6 +30,12 @@ esac
 
 mise where swift >/dev/null || { echo "swift not found; run mise install" >&2; exit 1; }
 eval "$(mise env -s bash)"
+command -v patchelf >/dev/null || { echo "patchelf not found" >&2; exit 1; }
+if ! scripts/verify-linux-vendor-cache.sh agterm-linux/vendor/ghostty ||
+  ! scripts/verify-linux-zmx-cache.sh agterm-linux/vendor/zmx; then
+  echo "run scripts/setup-linux.sh" >&2
+  exit 1
+fi
 
 # Commits past the tag go into build metadata so a DEB sorts them after the tagged release; a pacman
 # pkgver allows neither a hyphen nor a plus.
