@@ -31,7 +31,8 @@ MULTIARCH="$(gcc -print-multiarch 2>/dev/null \
 link() {
     soname=$1
     shift
-    if ldconfig -p 2>/dev/null | grep -qF "$soname "; then return 0; fi
+    # The loader's list also holds 32-bit copies, which the 64-bit toolchain can't load.
+    if ldconfig -p 2>/dev/null | grep -qE "$soname \(libc6,(x86-64|AArch64)"; then return 0; fi
     if [ -e "$COMPAT/$soname" ]; then return 0; fi
     real=$(for cand in "$@"; do [ -e "$cand" ] && printf '%s\n' "$cand"; done | sort -V | tail -1)
     if [ -n "$real" ]; then ln -sf "$real" "$COMPAT/$soname"; fi
