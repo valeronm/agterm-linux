@@ -114,12 +114,7 @@ extension WindowLibrary {
         if action == .capture(preserveUnconsumedPending: true) { capturing.append(controller) } else { controller.applyExitCapture(action) }
     }
     AppController.captureForegroundCommands(in: capturing, preserveUnconsumedPending: true)
-    // capture each open window's on-screen size so it restores at the same size on reopen.
-    for (id, ctl) in gWindows {
-        let w = gtk_widget_get_width(W(ctl.windowPointer))
-        let h = gtk_widget_get_height(W(ctl.windowPointer))
-        if w > 0, h > 0 { library.setGeometry(WindowGeometry.Size(width: Double(w), height: Double(h)), forWindow: id) }
-    }
+    for controller in gWindows.values { controller.saveWindowSize() }
     // Close out any soft-close grace still running: the quit path does not go through `windowWillClose`,
     // so without this the held records would be dropped with the process — leaking their watermark PNGs and
     // recency entries — and the snapshot below would be written while a finalizer was still pending.

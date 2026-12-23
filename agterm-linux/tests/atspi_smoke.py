@@ -7599,7 +7599,7 @@ def main():
             "sidebar-incremental",
             "sidebar-multiselect",
             "chrome-focus-buttons", "chrome-focus-sidebar", "chrome-focus-popovers",
-            "recent-clear", "control-picker", "control-ask", "ask-visual", "palette-lifecycle", "palette-rename-reactivation", "rename-other-session-exit", "palette-layout-navigation",
+            "recent-clear", "control-picker", "control-ask", "ask-visual", "palette-lifecycle", "palette-rename-reactivation", "rename-other-session-exit", "palette-layout-navigation", "window-size-restart",
             "clipboard-osc52",
             "auto-follow", "hidden-toolbar", "desktop-actions",
             "theme-many-sessions",
@@ -7791,6 +7791,9 @@ def main():
         elif scenario == "palette-layout-navigation":
             from atspi_palette_layout import verify_palette_layout_navigation
             verify_palette_layout_navigation(env)
+        elif scenario == "window-size-restart":
+            from atspi_window_size import verify_window_size_restart
+            verify_window_size_restart(env)
         elif scenario == "clipboard-osc52":
             from atspi_clipboard_osc52 import verify_clipboard_osc52
             verify_clipboard_osc52(env)

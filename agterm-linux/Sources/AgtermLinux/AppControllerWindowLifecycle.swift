@@ -74,6 +74,19 @@ extension AppController {
         }
     }
 
+    func saveWindowSize() {
+        var width = gtk_widget_get_width(W(window)), height = gtk_widget_get_height(W(window))
+        // The window reopens through its default size, which under some X11 window managers is larger than the
+        // widget. GTK keeps the normal default size under a maximized, fullscreen or tiled window.
+        let sized = GDK_TOPLEVEL_STATE_MAXIMIZED.rawValue | GDK_TOPLEVEL_STATE_FULLSCREEN.rawValue
+            | GDK_TOPLEVEL_STATE_TILED.rawValue
+        if let surface = gtk_native_get_surface(window), gdk_toplevel_get_state(surface).rawValue & sized == 0 {
+            gtk_window_get_default_size(WIN(window), &width, &height)
+        }
+        guard width > 0, height > 0 else { return }
+        library.setGeometry(WindowGeometry.Size(width: Double(width), height: Double(height)), forWindow: windowID)
+    }
+
     /// The window is closing: capture its size for restore-on-reopen, then tear down its surfaces and
     /// drop it from the library + registry.
     func windowWillClose() {
@@ -130,8 +143,7 @@ extension AppController {
         PickRegistry.shared.unregister(windowID)
         stopRemotePresentations()
         autoFollowCoordinator.stop()
-        let w = gtk_widget_get_width(W(window)), h = gtk_widget_get_height(W(window))
-        if w > 0, h > 0 { library.setGeometry(WindowGeometry.Size(width: Double(w), height: Double(h)), forWindow: windowID) }
+        saveWindowSize()
         applyExitCapture(gExitCapture.windowClosing(windowID, isTerminating: library.isTerminating,
                                                      openIDs: library.openIDs()))
         store.save()
