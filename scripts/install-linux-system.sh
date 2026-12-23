@@ -20,7 +20,7 @@ case " ${ID:-} ${ID_LIKE:-} " in
     ;;
   *" debian "*)
     format=deb
-    NFPM="$(mise which nfpm 2>/dev/null)" || { echo "nfpm not found; run mise install" >&2; exit 1; }
+    NFPM="$(mise which nfpm)" || { echo "nfpm not found; run mise install" >&2; exit 1; }
     ;;
   *)
     echo "no package format for ${PRETTY_NAME:-this distribution}; use scripts/install-linux.sh" >&2

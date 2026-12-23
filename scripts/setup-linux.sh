@@ -40,7 +40,7 @@ done
 ZIG=""
 if $need_zmx; then
   if command -v mise >/dev/null; then
-    ZIG="$(mise where zig@0.17.0 2>/dev/null || true)/bin/zig"
+    ZIG="$(mise where zig@0.17.0 || true)/bin/zig"
   fi
   if [[ ! -x "$ZIG" ]]; then
     ZIG="$(command -v zig || true)"
@@ -53,7 +53,7 @@ fi
 GHOSTTY_ZIG="${GHOSTTY_ZIG:-}"
 if $need_ghostty; then
   if [[ ! -x "$GHOSTTY_ZIG" ]] && command -v mise >/dev/null; then
-    GHOSTTY_ZIG="$(mise where zig@0.17.0 2>/dev/null || true)/bin/zig"
+    GHOSTTY_ZIG="$(mise where zig@0.17.0 || true)/bin/zig"
   fi
   [[ -x "$GHOSTTY_ZIG" ]] || GHOSTTY_ZIG="$(command -v zig || true)"
   [[ -x "$GHOSTTY_ZIG" && "$($GHOSTTY_ZIG version)" == 0.17.0 ]] || {
