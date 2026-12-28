@@ -7,6 +7,7 @@ VERIFY="$ROOT/scripts/verify-published-linux-release.sh"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/agterm-linux-release-test.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 FIXTURE="$WORK/fixture"
+export GITHUB_REPOSITORY=melonamin/agterm-linux
 
 payloads=(
   agterm-linux-v0.14.0-x86_64.tar.gz
