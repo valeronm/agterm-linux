@@ -19,7 +19,7 @@ struct RemoteSessionTests {
                          "--name", "it's", "--cwd", ""]
 
         let run = try fake.runRemote(RemoteSession.controlCommand(host: "buildbox", arguments: arguments), shell: shell,
-                                     exporting: ["ZDOTDIR": fake.root.path])
+                                     exporting: ["ZDOTDIR": fake.root.path, "XDG_CONFIG_HOME": fake.root.path])
 
         #expect(run.status == 0)
         #expect(try fake.calls() == [arguments + ["--json"]])
