@@ -6593,6 +6593,8 @@ class ChromeFocus:
         self.split_owner = f"owner={self.session_id}/{self.window_id}/right"
         self.quick_owner = f"owner=/{self.window_id}/"
         self.scratch_owner = f"owner={self.session_id}/{self.window_id}/scratch"
+        # An overlay program's shell has no `AGTERM_PANE`.
+        self.overlay_owner = f"owner={self.session_id}/{self.window_id}/"
 
     def tree(self):
         return window_tree(self.env, self.window_id)
@@ -6905,6 +6907,30 @@ def verify_chrome_focus_buttons(env):
         assert owner == ctx.session_owner, (
             "typing after an inline rename was committed with Enter did not reach the session terminal "
             f"— the rebuild destroyed the focused entry and left focus nowhere (marker read {owner!r})")
+
+        for kind, size in (("framed", ["--size-percent", "60"]), ("full", [])):
+            control_json(env, "session", "overlay", "open", "sh", *size, "--target", ctx.session_id, "--json")
+            owner = ctx.owner_after(f"{kind}-overlay")
+            assert owner == ctx.overlay_owner, f"the {kind} overlay opened without the keyboard (marker read {owner!r})"
+            reactivate_active_x11_window()
+            owner = ctx.owner_after(f"{kind}-overlay-return")
+            assert owner == ctx.overlay_owner, (
+                f"returning to the window took the keyboard from the {kind} overlay (marker read {owner!r})")
+            control_json(env, "quick", "show", "--json")
+            wait_for(lambda: ctx.tree().get("quickVisible"), f"quick terminal did not open over the {kind} overlay")
+            control_json(env, "quick", "hide", "--json")
+            wait_for(lambda: not ctx.tree().get("quickVisible"), f"quick terminal did not hide over the {kind} overlay")
+            owner = ctx.owner_after(f"{kind}-overlay-quick")
+            assert owner == ctx.overlay_owner, (
+                f"hiding the quick terminal did not return the keyboard to the {kind} overlay (marker read {owner!r})")
+            control_json(env, "dashboard", "--mru", "--json")
+            wait_for(lambda: ctx.tree().get("dashboardMembers"), f"the dashboard did not open over the {kind} overlay")
+            press_escape(ctx.process.pid)
+            wait_for(lambda: not ctx.tree().get("dashboardMembers"), f"the dashboard did not close over the {kind} overlay")
+            owner = ctx.owner_after(f"{kind}-overlay-dashboard")
+            assert owner == ctx.overlay_owner, (
+                f"closing the dashboard did not return the keyboard to the {kind} overlay (marker read {owner!r})")
+            control_json(env, "session", "overlay", "close", "--target", ctx.session_id, "--json")
 
         print("OK: chrome buttons and surface teardown leave the keyboard on a surface the user can see")
     except AssertionError:
