@@ -80,8 +80,7 @@ extension AppController {
         }
     }
 
-    /// Floating program cards and the quick terminal wash out the content behind them. HUDs stay passive
-    /// and do not add a wash, matching the upstream overlay distinction.
+    /// A HUD adds no wash, matching upstream.
     func updateCoverDimming(windowOpacity: Double? = nil) {
         let strength = linuxSettingsStore().load().inactivePaneMuteStrength
             ?? AppSettings.defaultInactivePaneMuteStrength
@@ -95,14 +94,8 @@ extension AppController {
         }
         let floatingOpacity = Self.floatingFrameOpacity(quickVisible: quickFramePresented, dimmed: dimmed)
         for frame in floatingOverlayFrames.values { gtk_widget_set_opacity(W(frame), floatingOpacity) }
-        guard let presented = zoomedSessionID.flatMap({ store.session(withID: $0) }) ?? store.activeSession,
-              let stack = sessionStacks[presented.id], !dashboard.isOpen else {
-            return
-        }
-        let floatingCover = presented.overlaySizePercent != nil && Self.floatingOverlayVisible(
-            sessionID: presented.id, activeID: presented.id,
-            overlayActive: presented.coverOverlayVisible, zoomTarget: terminalZoom.target)
-        gtk_widget_set_opacity(W(stack), quickFramePresented || floatingCover ? dimmed : 1.0)
+        guard let stack = presentedSession.flatMap({ sessionStacks[$0.id] }), !dashboard.isOpen else { return }
+        gtk_widget_set_opacity(W(stack), quickFramePresented || floatingCoverShown ? dimmed : 1.0)
     }
 
     static func floatingFrameOpacity(quickVisible: Bool, dimmed: Double) -> Double {

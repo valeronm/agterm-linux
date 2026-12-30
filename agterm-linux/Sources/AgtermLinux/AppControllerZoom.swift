@@ -154,9 +154,11 @@ extension AppController {
         return nil
     }
 
-    var zoomTitleSessionName: String? {
-        zoomedSessionID.flatMap { store.session(withID: $0)?.displayName } ?? store.activeSession?.displayName
+    var presentedSession: Session? {
+        zoomedSessionID.flatMap { store.session(withID: $0) } ?? store.activeSession
     }
+
+    var zoomTitleSessionName: String? { presentedSession?.displayName }
 
     /// Quick remains logically open across a session zoom, but its card must yield to the zoomed deck.
     var quickFramePresented: Bool { quickVisible && zoomedSessionID == nil }

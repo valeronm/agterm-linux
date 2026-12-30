@@ -97,6 +97,7 @@ extension AppController {
         gtk_widget_set_opacity(W(stack), 0)
         gtk_widget_set_can_target(W(stack), 0)
         gtk_widget_set_child_visible(W(stack), 0)
+        absorbPressesBesideFloatingOverlay(on: stack)
         gtk_overlay_add_overlay(deck, W(stack))
     }
 

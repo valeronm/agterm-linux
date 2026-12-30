@@ -26,4 +26,27 @@ extension AppController {
         gtk_overlay_add_overlay(host, W(frame))
         return host
     }
+
+    /// False for a HUD.
+    var floatingCoverShown: Bool {
+        guard let session = presentedSession, session.overlaySizePercent != nil else { return false }
+        return Self.floatingOverlayVisible(
+            sessionID: session.id, activeID: session.id,
+            overlayActive: session.coverOverlayVisible, zoomTarget: terminalZoom.target)
+    }
+
+    /// The deck page stays a pointer target: hover and drops still have to reach the covered session.
+    func absorbPressesBesideFloatingOverlay(on stack: OpaquePointer) {
+        let events = gtk_event_controller_legacy_new()
+        gtk_event_controller_set_propagation_phase(events, GTK_PHASE_CAPTURE)
+        connect(events, "event", unsafeBitCast(onCoveredPageEvent as @convention(c)
+            (OpaquePointer?, OpaquePointer?, gpointer?) -> gboolean, to: GCallback.self))
+        gtk_widget_add_controller(W(stack), events)
+    }
+}
+
+private let onCoveredPageEvent: @MainActor @convention(c) (OpaquePointer?, OpaquePointer?, gpointer?) -> gboolean = { events, event, _ in
+    // Releases pass, or a press made before the overlay opened would never end.
+    guard [GDK_BUTTON_PRESS, GDK_TOUCH_BEGIN, GDK_SCROLL].contains(gdk_event_get_event_type(event)) else { return 0 }
+    return controllerForEventController(events)?.floatingCoverShown == true ? 1 : 0
 }

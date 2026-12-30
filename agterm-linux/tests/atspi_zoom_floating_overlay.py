@@ -1,11 +1,12 @@
-"""The floating GTK frame must yield to base-pane zoom without losing its surface."""
+"""The floating GTK frame must yield to base-pane zoom without losing its surface, and absorb clicks beside it."""
 
 import os
 import shlex
+import time
 
 from gi.repository import Atspi
 
-from atspi_smoke import (collect, control_json, launch, named, press_return, stop, type_x11_text,
+from atspi_smoke import (collect, control_json, launch, mouse_click, named, press_return, stop, type_x11_text,
                          wait_for, window_list, window_tree)
 
 
@@ -70,7 +71,38 @@ def verify_zoom_floating_overlay(env):
         assert restored.width < bounds.width * 0.8, "floating card kept zoomed geometry after exit"
         assert session().get("overlay"), "zoom switching closed the floating program overlay"
 
-        control_json(env, "session", "overlay", "close", "--target", session_id, "--json")
+        control_json(env, "sidebar", "hide", "--json")
+        wait_for(lambda: not window_tree(env, window_id).get("sidebarVisible"), "sidebar did not hide")
+        page = os.path.join(env["AGTERM_STATE_DIR"], "beside.html")
+        with open(page, "w", encoding="utf-8") as file:
+            file.write("<title>beside</title>")
+
+        def focused_pane():
+            return "right" if session().get("splitFocused") else "left"
+
+        def click_moves_focus():
+            before = focused_pane()
+            mouse_click(lambda: window, process.pid, button="left", x_fraction=0.1 if before == "right" else 0.9)
+            time.sleep(0.5)
+            return focused_pane() != before
+
+        def overlay(*args):
+            control_json(env, "session", "overlay", *args, "--target", session_id, "--window", window_id, "--json")
+
+        for kind in ("program", "page"):
+            if kind == "page":
+                overlay("open", "--html", page, "--size-percent", "60")
+            assert not click_moves_focus(), f"a click beside the floating {kind} reached the pane"
+            overlay("hide")
+            assert click_moves_focus(), f"the hidden floating {kind} still absorbed a click"
+            overlay("show")
+            assert not click_moves_focus(), f"a click beside the floating {kind} shown again reached the pane"
+            overlay("close")
+        control_json(env, "session", "hud", "open", "beside", "--target", session_id, "--window", window_id, "--json")
+        for _ in range(2):
+            assert click_moves_focus(), "a HUD kept a click from the pane"
+        control_json(env, "session", "hud", "close", "--target", session_id, "--window", window_id, "--json")
+
         wait_for(lambda: not session().get("overlay"), "floating overlay did not close")
         control_json(env, "quick", "show", "--json")
         wait_for(lambda: window_tree(env, window_id).get("quickVisible"), "quick terminal did not open")
