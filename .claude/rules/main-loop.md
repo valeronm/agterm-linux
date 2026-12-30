@@ -313,8 +313,8 @@ paths:
   or an open dashboard.
   A path that ALSO has to refresh deck presentation uses `showActiveFocusingVisibleSurface()`, the two-call
   shape (`showActive(focus: false)` then `focusActiveSurface()`); it is behaviour-preserving in the plain
-  case, because `focusActiveSurface`'s fallback is `searchTargetSurface(for:)`, byte-for-byte what
-  `showActive` inlines.
+  case, because `focusActiveSurface`'s fallback is `sessionFocusTarget(for:)`, which resolves the same terminal.
+  `searchTargetSurface(for:)` is no substitute: it returns the pane beneath a framed overlay and nil under a full one.
   `setTerminalZoom` likewise calls `focusActiveSurface()` on exit, because nothing on the zoom path clears
   `quickVisible`: leaving a `.quick` zoom returns the card to its size, and a deck-only grab would land
   behind it.

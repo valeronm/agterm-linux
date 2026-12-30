@@ -785,7 +785,9 @@ extension AppController {
            let view = LinuxHtmlOverlayRegistry.shared.existing(page.id) {
             gtk_widget_grab_focus(W(view.webView))
         } else {
-            searchTargetSurface(for: session.id)?.grabFocus()
+            // A split hidden before a restart can be focused with no surface.
+            let wantSplit = session.splitFocused && session.splitSurface != nil
+            sessionFocusTarget(for: session.id, wantSplit: wantSplit)?.grabFocus()
         }
     }
 
