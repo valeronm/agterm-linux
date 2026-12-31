@@ -1,13 +1,8 @@
 import Foundation
 import agtermCore
 
-/// Linux-local synchronous control dispatcher.
-///
-/// Upstream `agtermCore.ControlDispatcher` is async because macOS may need to realize SwiftUI/AppKit
-/// surfaces before handling some commands.
-/// The GTK control server already dispatches on the GTK main thread and needs a synchronous route from
-/// its C socket callback, so the Linux fork keeps this adapter inside the Linux target instead of adding
-/// Linux-driven API surface to `agtermCore`.
+/// The GTK control server dispatches from its C socket callback, so it cannot await `ControlDispatcher.dispatch`,
+/// which is async because macOS may need to realize SwiftUI/AppKit surfaces first.
 @MainActor
 struct LinuxControlDispatcher {
     let actions: AppController
@@ -25,10 +20,8 @@ struct LinuxControlDispatcher {
             return dispatchSessionCommand(request)
         case .sessionSplit, .sessionSplitClose, .sessionSwap, .sessionLead, .sessionScratch, .sessionFocus, .sessionResize,
                 .surfaceZoom, .surfaceCursor,
-                .sessionCopy, .sessionPaste, .sessionPasteText, .sessionSelectAll, .sessionOverlayOpen,
-                .sessionOverlayClose, .sessionOverlayResize, .sessionOverlayResult,
-                .sessionOverlayReload, .sessionOverlayNavigate,
-                .sessionOverlayCopy, .sessionOverlayText, .sessionBackground, .sessionText:
+                .sessionCopy, .sessionPaste, .sessionPasteText, .sessionSelectAll,
+                .sessionBackground, .sessionText:
             return dispatchSessionSurfaceCommand(request)
         case .sessionHudOpen, .sessionHudUpdate, .sessionHudClose:
             return dispatchHudCommand(request)
@@ -483,52 +476,6 @@ struct LinuxControlDispatcher {
             return actions.setSurfaceZoom(request.target, window: request.args?.window, mode: mode)
         case .surfaceCursor:
             return actions.readSurfaceCursor(request.target, window: request.args?.window, paneID: request.args?.paneID)
-        case .sessionOverlayOpen, .sessionOverlayReload, .sessionOverlayNavigate:
-            return dispatchHtmlOverlayCommand(request)
-        case .sessionOverlayClose:
-            switch parseOverlayPane(request.args?.pane) {
-            case .rejected(let response): return response
-            case .pane(let pane):
-                return actions.closeSessionOverlay(request.target, window: request.args?.window, pane: pane)
-            }
-        case .sessionOverlayResize:
-            if request.args?.pane != nil {
-                return ControlResponse(ok: false, error: PaneOverlayError.resizeUnsupported)
-            }
-            let wantsFull = request.args?.full == true
-            let percent = request.args?.sizePercent
-            if wantsFull, percent != nil {
-                return ControlResponse(ok: false,
-                                       error: "session.overlay.resize: --full is mutually exclusive with --size-percent")
-            }
-            if !wantsFull, percent == nil {
-                return ControlResponse(ok: false,
-                                       error: "session.overlay.resize requires --size-percent or --full")
-            }
-            if let percent, !(1...100).contains(percent) {
-                return ControlResponse(ok: false,
-                                       error: "session.overlay.resize: --size-percent must be 1...100")
-            }
-            return actions.resizeSessionOverlay(request.target, window: request.args?.window,
-                                                sizePercent: wantsFull ? nil : percent)
-        case .sessionOverlayResult:
-            switch parseOverlayPane(request.args?.pane) {
-            case .rejected(let response): return response
-            case .pane(let pane):
-                return actions.sessionOverlayResult(request.target, window: request.args?.window, pane: pane)
-            }
-        case .sessionOverlayCopy:
-            switch parseOverlayPane(request.args?.pane) {
-            case .rejected(let response): return response
-            case .pane(let pane):
-                return actions.copySessionOverlaySelection(
-                    request.target,
-                    window: request.args?.window,
-                    pane: pane
-                )
-            }
-        case .sessionOverlayText:
-            return dispatchSessionOverlayText(request)
         case .sessionBackground:
             return dispatchSessionBackground(request)
         case .sessionText:
@@ -797,26 +744,6 @@ struct LinuxControlDispatcher {
                                                                           paneID: request.args?.paneID,
                                                                           all: all,
                                                                           lines: lines))
-    }
-
-    private func dispatchSessionOverlayText(_ request: ControlRequest) -> ControlResponse {
-        let all = request.args?.all ?? false
-        let lines = request.args?.lines
-        if all, lines != nil {
-            return ControlResponse(ok: false, error: "use either --all or --lines, not both")
-        }
-        if let lines, lines <= 0 {
-            return ControlResponse(ok: false, error: "--lines must be greater than 0")
-        }
-        switch parseOverlayPane(request.args?.pane) {
-        case .rejected(let response): return response
-        case .pane(let pane):
-            return actions.readSessionOverlayText(
-                request.target,
-                window: request.args?.window,
-                options: ControlSessionOverlayTextOptions(pane: pane, all: all, lines: lines)
-            )
-        }
     }
 
     private func dispatchFont(_ request: ControlRequest, action: String) -> ControlResponse {

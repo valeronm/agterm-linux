@@ -31,6 +31,10 @@ public struct ControlDispatcher {
         case .pickOpen, .pickResult, .pickCancel: return dispatchPickCommand(request)
         case .askOpen, .askAgent, .askResult, .askCancel: return dispatchAskCommand(request)
         case .questionAnswer, .questionPresence: return dispatchQuestionCommand(request)
+        case .sessionOverlayOpen, .sessionOverlayResize, .sessionOverlayResult, .sessionOverlayReload,
+             .sessionOverlayNavigate, .sessionOverlaySubmit, .sessionOverlayCopy, .sessionOverlayText,
+             .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle:
+            return dispatchSynchronousOverlayCommand(request)
         default: return nil
         }
     }
