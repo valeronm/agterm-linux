@@ -205,6 +205,7 @@ extension AppController {
                     "overlay".withCString { _ = gtk_stack_add_named(stack, W(ov.rootWidget), $0) }
                 }
                 ov.realizeWidgetIfNeeded()
+                remeasureHud(s)
             }
             if floatingOverlayFrames[s.id] != nil {
                 if let frame = floatingOverlayFrames[s.id], let percent = s.overlaySizePercent {
@@ -260,12 +261,7 @@ extension AppController {
         for (id, paned) in sessionPanes where store.session(withID: id)?.isSplit == true {
             scheduleSplitRatioRestore(sessionID: id, paned: paned)
         }
-        for (id, frame) in floatingOverlayFrames {
-            guard let session = store.session(withID: id), let percent = session.overlaySizePercent else { continue }
-            remeasureHud(session)
-            let host = placeFloatingOverlayFrame(frame, for: session)
-            updateFloatingOverlayFrame(session, frame: frame, overlay: host, fallbackPercent: percent)
-        }
+        for id in floatingOverlayFrames.keys { refreshFloatingOverlay(id) }
     }
 
     /// The terminal deck's current allocation in logical GTK units, used when a child is realized before

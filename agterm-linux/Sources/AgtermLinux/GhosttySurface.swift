@@ -298,7 +298,7 @@ final class GhosttySurface: PaneRoleMutableSurface {
         pushSize()
         ghostty_surface_set_focus(surface, gtk_widget_is_focus(W(glArea)) != 0)   // has_focus also needs an active window
         applyColorScheme(appearanceSide)   // report the system light/dark scheme (OSC color-scheme queries)
-        if waitAfterCommand { reapplySessionConfigIfNeeded() } else { reapplyWatermarkIfNeeded() }
+        reapplyWatermarkIfNeeded()
     }
 
     private func showCreationFailure() {
@@ -416,7 +416,7 @@ final class GhosttySurface: PaneRoleMutableSurface {
         let watermark = LinuxBackgroundOverlayPolicy.watermark(
             oscLatch: oscBackgroundColorHex, fixedBackground: fixedBackgroundColor,
             sessionBackground: usesSessionWatermark ? pane.flatMap { session?.effectiveBackground(for: $0) } : nil)
-        guard waitAfterCommand || LinuxBackgroundOverlayPolicy.shouldReapply(
+        guard ownsConfig || LinuxBackgroundOverlayPolicy.shouldReapply(
             force: force, oscLatch: oscBackgroundColorHex, watermark: watermark,
             hasFontOverride: dashboardFontOverride != nil || session?.fontSize != nil) else { return }
         let resolvedImagePath = session.flatMap { session in
@@ -424,11 +424,11 @@ final class GhosttySurface: PaneRoleMutableSurface {
             return WatermarkRenderer.materialize(watermark, sessionID: session.id, paneKey: paneKey)
         }
         let effectiveWindowOpacity = windowOpacity ?? linuxSettingsStore().load().backgroundOpacity ?? 1
-        let effectiveFontSize = dashboardFontOverride ?? session?.fontSize ?? fontSize
+        let effectiveFontSize = dashboardFontOverride ?? (drawsHud ? fontSize : session?.fontSize ?? fontSize)
         let overlay = LinuxBackgroundOverlayPolicy.overlayText(
             oscLatch: oscBackgroundColorHex, watermark: watermark, resolvedImagePath: resolvedImagePath,
             fontSize: effectiveFontSize, windowOpacity: effectiveWindowOpacity) + exitConfig
-        guard let config = GhosttyApp.shared.configWithOverlay(overlay, settings: settings) else { return }
+        guard let config = GhosttyApp.shared.configWithOverlay(overlay, overrides: linkConfig, settings: settings) else { return }
         ghostty_surface_update_config(surface, config)
         ownedConfigs.forEach { ghostty_config_free($0) }
         ownedConfigs = [config]
@@ -439,7 +439,7 @@ final class GhosttySurface: PaneRoleMutableSurface {
         let inherited = role.statusPane.flatMap { pane in
             controller?.store.session(withID: sessionID)?.effectiveBackground(for: pane)
         }
-        guard waitAfterCommand || oscBackgroundColorHex != nil
+        guard ownsConfig || oscBackgroundColorHex != nil
                 || fixedBackgroundColor != nil
                 || usesSessionWatermark && inherited != nil else { return }
         reapplyBackgroundOverlay(windowOpacity: windowOpacity, settings: settings)

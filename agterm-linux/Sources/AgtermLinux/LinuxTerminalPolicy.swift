@@ -1,4 +1,13 @@
 enum GhosttyDefaults {
+    static let windowPadding = (x: 8.0, y: 6.0)
+
+    /// Ghostty takes the padding in points and rounds it down to device pixels. Logical GTK units.
+    static func renderedPadding(scale: Double) -> (x: Double, y: Double) {
+        let scale = max(scale, 1)
+        func rendered(_ points: Double) -> Double { (points * 96 * scale / 72).rounded(.down) / scale }
+        return (rendered(windowPadding.x), rendered(windowPadding.y))
+    }
+
     /// Bundled libghostty defaults for the Linux port — semantic parity with
     /// `agterm/Resources/ghostty-defaults.conf`, adapted to Linux conventions
     /// (Ctrl+Shift instead of Cmd, since bare Ctrl+C is SIGINT). Loaded first by
@@ -6,12 +15,11 @@ enum GhosttyDefaults {
     /// the user's `<configDir>/ghostty.conf` still overrides every key — the same
     /// 4-layer config stack macOS uses (bundled → global → scoped → settings).
     static let baseConfLines = """
-    # widen libghostty's default 2px inner padding to 8px horizontally and 6px
-    # vertically, matching upstream macOS. on Linux the GtkGLArea carries no
+    # wider than libghostty's default inner padding, matching upstream macOS. on Linux the GtkGLArea carries no
     # margin of its own (see GhosttySurface), so libghostty's inner padding is
     # the only one applied to the terminal content.
-    window-padding-x = 8
-    window-padding-y = 6
+    window-padding-x = \(Int(windowPadding.x))
+    window-padding-y = \(Int(windowPadding.y))
 
     # keep the cursor a steady block everywhere. the shell-integration `cursor`
     # feature otherwise flips it to a bar at the prompt and back to a block

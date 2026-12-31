@@ -95,28 +95,34 @@ extension AppController {
         }
     }
 
-    func hudPaneMetrics(for session: Session, pane: OverlayPane? = nil,
-                        fontSize override: Double? = nil) -> PaneMetrics {
+    func hudPaneMetrics(for session: Session, pane: OverlayPane?, fontSize override: Double?) -> PaneMetrics {
         let fontSize = override ?? Self.hudFontSize(
             sessionFontSize: session.fontSize, settingsFontSize: linuxSettingsStore().load().fontSize)
+        // The terminal may draw with a font Pango does not know.
+        let terminal = fontSize == session.hudFontSize ? overlaySurfaces[session.id] : nil
+        let cell = (terminal?.drawsHud == true ? terminal?.cellSize : nil) ?? estimatedCellSize(fontSize: fontSize)
+        let host = floatingOverlayHost(for: session, pane: pane)
+        let padding = GhosttyDefaults.renderedPadding(scale: Double(gtk_widget_get_scale_factor(W(deck))))
+        return PaneMetrics(cellWidth: max(cell.width, 1), cellHeight: max(cell.height, 1),
+                           paneWidth: Double(gtk_widget_get_width(W(host))),
+                           paneHeight: Double(gtk_widget_get_height(W(host))),
+                           paddingWidth: padding.x + LinuxQuickCardPolicy.borderWidth,
+                           paddingHeight: padding.y + LinuxQuickCardPolicy.borderWidth)
+    }
+
+    private func estimatedCellSize(fontSize: Double) -> (width: Double, height: Double) {
         let context = gtk_widget_get_pango_context(W(deck))
         let description = pango_font_description_new()
-        if let family = linuxSettingsStore().load().fontFamily {
-            family.withCString { pango_font_description_set_family(description, $0) }
-        } else {
-            "monospace".withCString { pango_font_description_set_family(description, $0) }
-        }
+        let family = linuxSettingsStore().load().fontFamily ?? "monospace"
+        family.withCString { pango_font_description_set_family(description, $0) }
         pango_font_description_set_absolute_size(description, fontSize * 96.0 / 72.0 * 1_024.0)
         let metrics = pango_context_get_metrics(context, description, nil)
-        let cellWidth = Double(pango_font_metrics_get_approximate_char_width(metrics)) / 1_024.0
-        let cellHeight = Double(pango_font_metrics_get_ascent(metrics)
-            + pango_font_metrics_get_descent(metrics)) / 1_024.0
-        pango_font_metrics_unref(metrics)
-        pango_font_description_free(description)
-        let host = floatingOverlayHost(for: session, pane: pane)
-        return PaneMetrics(cellWidth: max(cellWidth, 1), cellHeight: max(cellHeight, 1),
-                           paneWidth: Double(gtk_widget_get_width(W(host))),
-                           paneHeight: Double(gtk_widget_get_height(W(host))))
+        defer {
+            pango_font_metrics_unref(metrics)
+            pango_font_description_free(description)
+        }
+        return (Double(pango_font_metrics_get_approximate_char_width(metrics)) / 1_024.0,
+                Double(pango_font_metrics_get_ascent(metrics) + pango_font_metrics_get_descent(metrics)) / 1_024.0)
     }
 
     static func hudFontSize(sessionFontSize: Double?, settingsFontSize: Double?) -> Double {
@@ -147,10 +153,9 @@ extension AppController {
 
     func writeHudBody(_ session: Session, pane: PaneMetrics) -> Bool {
         guard let path = session.hudFile, let spec = session.effectiveHudSpec,
-              let width = session.overlaySizePercent, let height = session.hudHeightPercent else { return false }
-        let size = HudPanelSize(widthPercent: width, heightPercent: height, heightPoints: session.hudHeightPoints)
+              let size = session.hudPanelSize else { return false }
         let body = HudLayout.renderedBody(for: spec, grid: HudLayout.paintGrid(for: spec, size: size, pane: pane),
-                                          ownerPid: ProcessInfo.processInfo.processIdentifier)
+                                          links: GhosttyApp.shared.hudLinks, ownerPid: ProcessInfo.processInfo.processIdentifier)
         return LinuxHudBodyStorage.write(Data(body.utf8), to: path)
     }
 }

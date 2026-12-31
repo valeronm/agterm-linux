@@ -1,4 +1,5 @@
 import CGtk
+import Foundation
 import agtermCore
 
 @MainActor
@@ -6,6 +7,14 @@ extension AppController {
     @discardableResult func remeasureHud(_ session: Session) -> Bool {
         let metrics = hudPaneMetrics(for: session, pane: session.hudTargetPane, fontSize: session.hudFontSize)
         return store.remeasureHud(session.id, pane: metrics) && writeHudBody(session, pane: metrics)
+    }
+
+    func refreshFloatingOverlay(_ id: UUID) {
+        guard let session = store.session(withID: id), let frame = floatingOverlayFrames[id],
+              let percent = session.overlaySizePercent else { return }
+        if session.hudActive { remeasureHud(session) }
+        updateFloatingOverlayFrame(session, frame: frame, overlay: placeFloatingOverlayFrame(frame, for: session),
+                                   fallbackPercent: percent)
     }
 
     func mountFloatingOverlayFrame(

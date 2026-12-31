@@ -54,6 +54,7 @@ extension AppController {
         // The app-level update is the single base application: pinned libghostty propagates it to
         // every surface. Each surface then reasserts only its own overlay/zoom state.
         let windowOpacity = settings.backgroundOpacity ?? 1
+        let hudLinks = GhosttyApp.shared.hudLinks
         GhosttyConfigApplyPolicy.apply(
             surfacesByWindow: gWindows.values.map { $0.configurableSurfaces },
             preserveSessionConfig: preserveSessionConfig,
@@ -72,6 +73,9 @@ extension AppController {
 
         let activeTheme = settings.activeTheme(isDark: side.isDark)
         for controller in gWindows.values {
+            if GhosttyApp.shared.hudLinks != hudLinks {
+                controller.floatingOverlayFrames.keys.forEach(controller.refreshFloatingOverlay)
+            }
             for surface in controller.configurableSurfaces {
                 surface.queueRender()
             }

@@ -6,15 +6,15 @@ enum LinuxQuickCardPolicy {
     /// Installed at the application priority (600) in `installAppCSS()`, so it wins over libadwaita's
     /// theme rules (200) for the same `frame`/`.card` nodes.
     ///
-    /// Two of the four declarations mirror what macOS draws explicitly (`WindowContentView.swift`):
-    /// the 12px radius and the 1px stroke at 18% white. The rounded clip of the terminal content is the
+    /// The 12px radius and the 1px stroke at 18% white mirror what macOS draws explicitly
+    /// (`WindowContentView.swift`). The rounded clip of the terminal content is the
     /// third macOS equivalence but is NOT a declaration here — it is the `GTK_OVERFLOW_HIDDEN` set in
     /// Swift at both frame-construction sites.
     /// The shadow deliberately DIVERGES from SwiftUI's centered, ~⅓-alpha `.shadow(radius: 24)`: it is
     /// offset and stronger, because a subtle centered shadow is exactly what proved invisible when the
     /// card floats over a dark full-bleed session.
     ///
-    /// Three invariants are load-bearing and are pinned by `LinuxQuickCardPolicyTests`:
+    /// These invariants are load-bearing and are pinned by `LinuxQuickCardPolicyTests`:
     /// - The `#1e2228` backing stays OPAQUE. It is what keeps the card from going see-through when the
     ///   ghostty surface below draws transparent under `background-opacity < 1`.
     /// - The border color is LIGHT polarity, not a themed `currentColor` derivation. libadwaita's `frame`
@@ -27,32 +27,14 @@ enum LinuxQuickCardPolicy {
     ///
     /// No `padding` may be added here: the GL child must keep filling the content box.
     ///
-    /// `box-shadow` is layout-neutral (never measured) and draws OUTWARD, so how much of the halo
-    /// survives is the CONSUMER's geometry, not this constant's — and no fixed margin bounds it any more:
-    /// - The QUICK card has no margins: its rectangle comes from `cardAllocation` below, which
-    ///   leaves `(100 - cardSizePercent)/2` % of the FULL overlay width per side horizontally, and the same
-    ///   fraction of the area BELOW the header above and beneath it. Both bands shrink with the window
-    ///   rather than holding at 44px, so the old "8px offset + 32px blur = 40px fits inside 44px"
-    ///   arithmetic no longer bounds anything — and the replacement is a THRESHOLD, not a constant: a 5%
-    ///   band clears the shadow's 40px reach only above ~800px of overlay width and ~800px of
-    ///   below-header height. Under that the halo truncates at the window edge, exactly as the overlay
-    ///   card below already accepts.
-    /// - The floating OVERLAY card also has no margins, but it is NOT purely proportional: `syncOverlay`
-    ///   centers it at a size request of the session's `overlaySizePercent`% of the overlay, FLOORED at
-    ///   240x160px, and computes that once when the overlay opens rather than per layout pass. Its halo
-    ///   is therefore EXPECTED to truncate as the percentage climbs — at 95 (what `editKeymap` uses) only
-    ///   ~2.5% of the window height sits below the card, less than the shadow's 40px reach, and at 100
-    ///   the card is full-bleed: the shadow falls entirely outside the window while the border and the
-    ///   rounded clip hug the window content edge. On a window small enough for the pixel floor to bind
-    ///   it reaches the edge at any percentage. That is ACCEPTED, not a bug — the window's own clip cuts
-    ///   the halo, nothing bleeds onto the sidebar or header, and the alternative (dropping the chrome
-    ///   above some threshold) would make the two cards diverge for one caller.
-    /// So validate a shadow change against the SMALLEST window either card must survive — the percentage
-    /// band for the quick card, the 240x160 floor for the overlay card — not against a margin constant;
-    /// there is none left to check it against.
+    /// `box-shadow` is layout-neutral (never measured) and draws OUTWARD, and neither card has a margin reserved
+    /// for it: where the halo reaches the window edge, the window clips it, which is accepted.
+    /// Validate a shadow change against the SMALLEST window either card must survive.
     static let cardCSS = """
-        .agterm-quick { background-color: #1e2228; border: 1px solid alpha(#ffffff, 0.18); border-radius: 12px; box-shadow: 0 8px 32px alpha(#000000, 0.8); }
+        .agterm-quick { background-color: #1e2228; border: \(Int(borderWidth))px solid alpha(#ffffff, 0.18); border-radius: 12px; box-shadow: 0 8px 32px alpha(#000000, 0.8); }
         """
+
+    static let borderWidth = 1.0
 
     /// How much of the available area the quick card occupies, as a percentage.
     /// macOS is the reference and the parity target: `WindowContentView` sizes the same card at
@@ -77,11 +59,7 @@ enum LinuxQuickCardPolicy {
     /// available area — so the top edge lands at `headerHeight` plus half of the leftover band, and the
     /// header stays fully visible and clickable above the card.
     ///
-    /// This governs the QUICK card ONLY. The floating session-overlay card is a sibling on the same
-    /// `deckOverlay` wearing the same `agterm-quick` chrome, but `syncOverlay` keeps its own inline
-    /// percent arithmetic with 240x160 pixel floors, applied once at open time — see the `cardCSS`
-    /// comment above. The two are deliberately NOT shared here; folding the floored variant in is a
-    /// follow-up, not something this function silently already does.
+    /// This governs the QUICK card ONLY.
     ///
     /// There are deliberately NO pixel floors. macOS has none, and a floor here could not raise the
     /// window's own minimum size anyway — it could only clip the card; the window minimum is what keeps

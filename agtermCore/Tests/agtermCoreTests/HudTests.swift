@@ -66,14 +66,74 @@ struct HudTests {
         #expect(shown("https://example.com/a") == "https://example.com/a")
     }
 
-    #if canImport(Darwin)
     @Test func aMarkdownAutolinkCutByThePanelOpensNothing() {
         let message = "| www.accounts.example.com.evil.example/landing |\n|---|"
         let rows = HudLayout.nativeRows(for: HudSpec(message: message, markdown: true), columns: 16, rows: 12)
         #expect(rows.joined().map(\.text).joined().contains("www.acc"))
         #expect(rows.joined().allSatisfy { $0.link == nil })
     }
+
+    @Test(arguments: [
+        ("see (https://example.com/a_(b)). ok", "https://example.com/a_(b)", "https://example.com/a_(b)"),
+        ("**www.example.com**, ok", "www.example.com", "http://www.example.com"),
+        ("ask me@example.com.", "me@example.com", "mailto:me@example.com"),
+        ("https://example.com/?a=1&amp; ok", "https://example.com/?a=1", "https://example.com/?a=1")
+    ])
+    func aBareAddressInMarkdownIsAnExplicitLink(_ message: String, _ text: String, _ target: String) {
+        let rows = HudLayout.nativeRows(for: HudSpec(message: message, markdown: true), columns: 80, rows: 8)
+        let linked = rows.joined().filter { $0.link != nil }
+        #expect(linked.map(\.text) == [text])
+        #expect(linked.first?.link == target)
+        #expect(linked.first?.style.contains(.underline) == true)
+        #expect(linked.first?.style.contains(.detectedLink) == false)
+    }
+
+    #if canImport(Glibc)
+    @Test(arguments: [
+        ("[build: https://example.com/a[1]]", "https://example.com/a[1]", "https://example.com/a%5B1%5D"),
+        ("[clone https://git@example.com/*/repo now]", "https://git@example.com/*/repo", "https://git@example.com/*/repo")
+    ])
+    func aBareURLEndsAtTheBracketAroundIt(_ message: String, _ text: String, _ target: String) {
+        let rows = HudLayout.nativeRows(for: HudSpec(message: message, markdown: true), columns: 80, rows: 8)
+        let linked = rows.joined().filter { $0.link != nil }
+        #expect(linked.map(\.text) == [text])
+        #expect(linked.map(\.link) == [target])
+    }
     #endif
+
+    private func body(_ spec: HudSpec, columns: Int, links: HudLinkSettings = HudLinkSettings()) -> [String] {
+        HudLayout.renderedBody(for: spec, grid: (columns, 12), links: links, ownerPid: 1)
+            .split(separator: "\n", omittingEmptySubsequences: false).dropFirst().dropLast().map(String.init)
+    }
+
+    private func shown(_ row: String) -> String {
+        row.replacingOccurrences(of: "\u{1B}\\]8;;[^\u{1B}]*\u{1B}\\\\|\u{1B}\\[[0-9;]*m", with: "", options: .regularExpression)
+    }
+
+    @Test func paintedRowsAreCenteredByWhatTheyShow() {
+        let plain = body(HudSpec(message: "open https://example.com", spinner: .bar), columns: 40)
+        #expect(plain.map(shown) == [String(repeating: " ", count: 7) + "\u{1A} open https://example.com"])
+
+        let markdown = body(HudSpec(message: "**a wider row**\n\n[x](https://example.com)", spinner: .bar, markdown: true), columns: 40)
+        #expect(markdown.map(shown) == [String(repeating: " ", count: 13) + "\u{1A} a wider row", "",
+                                        String(repeating: " ", count: 15) + "x"])
+    }
+
+    @Test func eachPaintedRowOfAWrappedLinkCarriesItsWholeTargetUnlessItsKindIsOff() {
+        let url = "https://example.com/a-long-path"
+        let opened = "\u{1B}]8;;\(url)\u{1B}\\"
+        let plain = HudSpec(message: url), markdown = HudSpec(message: url, markdown: true)
+        for spec in [plain, markdown] {
+            let rows = body(spec, columns: 20)
+            #expect(rows.count == 2)
+            #expect(rows.allSatisfy { $0.contains(opened) })
+        }
+        let explicitOnly = HudLinkSettings(detected: false), detectedOnly = HudLinkSettings(explicit: false)
+        #expect(!body(plain, columns: 20, links: explicitOnly).joined().contains("]8;;"))
+        #expect(body(markdown, columns: 20, links: explicitOnly).joined().contains(opened))
+        #expect(body(plain, columns: 20, links: detectedOnly).joined().contains(opened))
+        #expect(!body(markdown, columns: 20, links: detectedOnly).joined().contains("]8;;"))
+    }
 
     @Test(arguments: [
         "https://en.wikipedia.org/wiki/Swift_(programming_language)",

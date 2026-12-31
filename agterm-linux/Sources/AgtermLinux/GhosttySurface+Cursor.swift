@@ -2,6 +2,19 @@ import CGtk
 
 @MainActor
 extension GhosttySurface {
+    func cellSizeChanged() {
+        if drawsHud { controller?.refreshFloatingOverlay(sessionID) } else { reportFontSize() }
+    }
+
+    /// One cell in logical GTK units.
+    var cellSize: (width: Double, height: Double)? {
+        guard let surface else { return nil }
+        let size = ghostty_surface_size(surface)
+        let scale = Double(gtk_widget_get_scale_factor(W(glArea)))
+        guard scale > 0, size.cell_width_px > 0, size.cell_height_px > 0 else { return nil }
+        return (Double(size.cell_width_px) / scale, Double(size.cell_height_px) / scale)
+    }
+
     /// Zero-based cursor column, calibrated against the viewport's first cell so user-configured padding
     /// cancels out. Geometry is sampled again after the IME point to reject a concurrent resize/font change.
     func readCursorColumn() -> Int? {
