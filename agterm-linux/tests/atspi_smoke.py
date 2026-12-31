@@ -1609,10 +1609,49 @@ def verify_upstream_control_parity(env):
             f"invalid HUD pane was accepted: {invalid_hud}"
         )
         assert parity_session().get("hud", {}).get("pane") == "left"
-        assert raw_control_json(env, {
-            "cmd": "session.hud.close", "target": initial_session,
-            "args": {"window": window_id},
-        })["ok"]
+
+        def hud_command(command, **args):
+            changed = raw_control_json(env, {
+                "cmd": command, "target": initial_session, "args": {**args, "window": window_id},
+            })
+            assert changed["ok"], changed
+
+        def hud_height(command, **args):
+            hud_command(command, **args)
+            return parity_session()["hud"]["heightPercent"]
+
+        wrapping = {"message": "Deploying the new build to staging", "pane": "left"}
+        opened_height = hud_height("session.hud.update", **wrapping)
+        resized_height = hud_height("session.overlay.resize", sizePercent=40)
+        measured_height = hud_height("session.hud.update", **wrapping, sizePercent=40)
+        assert resized_height == measured_height > opened_height, (
+            f"narrowed HUD kept a height its text does not fit: {opened_height}, {resized_height}, {measured_height}"
+        )
+
+        def panel_size():
+            panel = named(app, "Floating terminal overlay")
+            bounds = window_extents(panel) if panel else None
+            return (bounds.width, bounds.height) if bounds else None
+
+        def settled_panel_size():
+            # A panel that is not laid out yet reports a 2x2 box.
+            before = panel_size()
+            time.sleep(0.3)
+            return before if before and min(before) > 10 and before == panel_size() else None
+
+        fresh = {}
+        for percent in (40, 80):
+            hud_command("session.hud.close")
+            wait_for(lambda: named(app, "Floating terminal overlay") is None, "closed HUD kept its panel")
+            hud_command("session.hud.open", **wrapping, sizePercent=percent)
+            fresh[percent] = wait_for(settled_panel_size, f"HUD opened at {percent}% has no settled panel")
+        assert fresh[40][0] < fresh[80][0] and fresh[40][1] > fresh[80][1], f"HUD text did not wrap: {fresh}"
+        for percent in (40, 80):
+            hud_command("session.overlay.resize", sizePercent=percent)
+            assert poll(lambda: panel_size() == fresh[percent], timeout=12), (
+                f"HUD panel resized to {percent}% differs from one opened at it: {panel_size()}, {fresh[percent]}"
+            )
+        hud_command("session.hud.close")
 
         shaped = raw_control_json(env, {
             "cmd": "session.status", "target": initial_session,

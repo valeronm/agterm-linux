@@ -260,7 +260,7 @@ extension AppController {
         }
         for (id, frame) in floatingOverlayFrames {
             guard let session = store.session(withID: id), let percent = session.overlaySizePercent else { continue }
-            refreshHudMeasurement(session)
+            remeasureHud(session)
             let host = placeFloatingOverlayFrame(frame, for: session)
             updateFloatingOverlayFrame(session, frame: frame, overlay: host, fallbackPercent: percent)
         }

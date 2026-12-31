@@ -335,9 +335,48 @@ private struct LinuxParser {
 }
 #endif
 
-#if canImport(Glibc)
 extension HudMarkdown {
-    /// Linux's terminal HUD helper accepts plain text rows from the portable markdown model.
-    static func sgr(_ row: [Run]) -> String { row.map(\.text).joined() }
+    /// sgr encodes `row` for the painter, closing every style and OSC 8 link by the end of the row. Styles are closed
+    /// with their own resets, since SGR 0 would also drop the header's text color.
+    static func sgr(_ row: [Run]) -> String {
+        var out = ""
+        var current: Style = []
+        var link: String?
+        for run in row where !run.text.isEmpty {
+            if run.link != link { out += hyperlink(run.link) }
+            out += transition(from: current, to: run.style) + sanitized(run.text)
+            current = run.style
+            link = run.link
+        }
+        return out + transition(from: current, to: []) + (link == nil ? "" : hyperlink(nil))
+    }
+
+    private static func hyperlink(_ target: String?) -> String {
+        "\u{1B}]8;;" + (target ?? "") + "\u{1B}\\"
+    }
+
+    private static func transition(from current: Style, to next: Style) -> String {
+        var codes: [String] = []
+        var open = current
+        // SGR 22 is the only reset for bold and dim, and it ends both
+        if open.contains(.bold) && !next.contains(.bold) || open.contains(.dim) && !next.contains(.dim) {
+            codes.append("22")
+            open.subtract([.bold, .dim])
+        }
+        if open.contains(.italic) && !next.contains(.italic) {
+            codes.append("23")
+            open.remove(.italic)
+        }
+        if open.contains(.underline) && !next.contains(.underline) {
+            codes.append("24")
+            open.remove(.underline)
+        }
+        if open.contains(.strikethrough) && !next.contains(.strikethrough) {
+            codes.append("29")
+            open.remove(.strikethrough)
+        }
+        let on: [(Style, String)] = [(.bold, "1"), (.dim, "2"), (.italic, "3"), (.underline, "4"), (.strikethrough, "9")]
+        for (flag, code) in on where next.contains(flag) && !open.contains(flag) { codes.append(code) }
+        return codes.isEmpty ? "" : "\u{1B}[" + codes.joined(separator: ";") + "m"
+    }
 }
-#endif

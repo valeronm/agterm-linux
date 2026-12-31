@@ -146,7 +146,7 @@ extension AppController {
     }
 
     func writeHudBody(_ session: Session, pane: PaneMetrics) -> Bool {
-        guard let path = session.hudFile, let spec = session.hudSpec,
+        guard let path = session.hudFile, let spec = session.effectiveHudSpec,
               let width = session.overlaySizePercent, let height = session.hudHeightPercent else { return false }
         let size = HudPanelSize(widthPercent: width, heightPercent: height, heightPoints: session.hudHeightPoints)
         let body = HudLayout.renderedBody(for: spec, grid: HudLayout.paintGrid(for: spec, size: size, pane: pane),
