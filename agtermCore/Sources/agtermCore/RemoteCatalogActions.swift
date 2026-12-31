@@ -554,8 +554,8 @@ public final class RemoteCatalogActions {
         }
     }
 
-    /// Callback transport entry point for GLib hosts. It mirrors the async operation path without scheduling work on
-    /// Swift's main-actor executor, which the GTK main loop does not drain.
+    /// The GTK main loop does not drain Swift's main-actor executor, so this form of `send` runs each command through
+    /// `launch`, answers through `completion` and schedules no work on that executor.
     public func send(_ prepared: PreparedRemoteOperation, selectingCreated: Bool = false, recordsHistory: Bool = true,
                      launch: @escaping @MainActor ([String], @escaping @MainActor (RemoteCommandResult) -> Void) -> Void,
                      completion: @escaping @MainActor (ControlResponse) -> Void) {
@@ -567,6 +567,7 @@ public final class RemoteCatalogActions {
         var words = operation.words
         if let panes = prepared.panes { words += ["--expect-panes", panes.map(\.uuidString).joined(separator: ",")] }
         if let scratch = prepared.scratch { words += ["--expect-scratch", scratch] }
+        words += windowWords
         let opID = UUID().uuidString
         nextOrder += 1
         entries[opID] = Entry(opID: opID, operation: operation, sent: prepared.sent, order: nextOrder, state: .sending)
@@ -801,12 +802,13 @@ public final class RemoteCatalogActions {
         return asked
     }
 
-    /// Lost operations exposed for callback-driven Linux transports, which perform their own GLib-safe SSH launch.
+    /// The lookup command words of each lost operation, by operation id, for a host that launches them itself and
+    /// passes each result to `acceptLookup`.
     public var pendingLookups: [String: [String]] {
         guard !stopped, mirror.state == .connected else { return [:] }
         return Dictionary(uniqueKeysWithValues: entries.values.filter { $0.state == .lookup }.map { entry in
             (entry.opID, ["catalog", "op", entry.opID, "--epoch", entry.sent.epoch, "--rev", String(entry.sent.rev)]
-                + (mirror.originWindow.map { ["--window", $0.uuidString] } ?? []))
+                + windowWords)
         })
     }
 
@@ -840,8 +842,10 @@ public final class RemoteCatalogActions {
 
     // MARK: transport
 
+    private var windowWords: [String] { mirror.originWindow.map { ["--window", $0.uuidString] } ?? [] }
+
     private func run(_ words: [String], operands: [String], with send: RemoteCatalogClient.Runner? = nil) async -> Outcome {
-        let words = words + (mirror.originWindow.map { ["--window", $0.uuidString] } ?? [])
+        let words = words + windowWords
         let slot = pool?.leaseOnce()
         defer { slot.map { pool?.release($0.user) } }
         if let pool, let slot, !(await pool.ready(slot.path)) { return .notSent }

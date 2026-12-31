@@ -35,6 +35,21 @@ final class RemoteCatalogActionsTests {
         #expect(actions.marks.isEmpty)
     }
 
+    @Test func callbackTransportNamesTheWindowOfAMac() {
+        let window = UUID()
+        actions = macActions(window: window)
+        _ = actions.mirror.receive(.hello(CatalogHello(version: 1, epoch: "e1", versions: Self.versions)))
+        _ = actions.mirror.receive(.snapshot(snapshot(rev: 3)))
+        guard case .ready(let prepared) = actions.prepare(.reopenRecent(nil)) else { Issue.record("preparation failed"); return }
+        var sent: [String] = []
+        actions.send(prepared, launch: { argv, done in
+            sent.append(Script.plain(argv))
+            done(RemoteCommandResult(status: sent.count == 1 ? 64 : 1, stdout: "", stderr: ""))
+        }, completion: { _ in })
+        #expect(sent.count == 2)
+        #expect(sent.allSatisfy { $0.contains("--window \(window.uuidString)") })
+    }
+
     private let directory = FileManager.default.temporaryDirectory.appendingPathComponent("agts-actions-\(UUID().uuidString)")
     private let store: AppStore
     private let effects = Effects()
