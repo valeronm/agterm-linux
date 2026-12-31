@@ -1,8 +1,17 @@
 import Foundation
 
 extension ControlDispatcher {
-    /// Validates the overlay commands before the host resolves the session or touches its slots.
     func dispatchSessionOverlayCommand(_ request: ControlRequest) async -> ControlResponse {
+        guard request.cmd == .sessionOverlayClose else { return dispatchSynchronousOverlayCommand(request) }
+        switch parseOverlayPane(request.args?.pane) {
+        case .rejected(let response): return response
+        case .pane(let pane):
+            return await actions.closeSessionOverlay(request.target, window: request.args?.window, pane: pane)
+        }
+    }
+
+    /// Validates before the host resolves the session or touches its slots. Close is not taken here: its host action is async.
+    func dispatchSynchronousOverlayCommand(_ request: ControlRequest) -> ControlResponse {
         switch request.cmd {
         case .sessionOverlayOpen:
             let command = request.args?.command ?? ""
@@ -78,12 +87,6 @@ extension ControlDispatcher {
                 return actions.navigateSessionOverlay(request.target, window: request.args?.window, pane: pane,
                                                       navigation: navigation)
             }
-        case .sessionOverlayClose:
-            switch parseOverlayPane(request.args?.pane) {
-            case .rejected(let response): return response
-            case .pane(let pane):
-                return await actions.closeSessionOverlay(request.target, window: request.args?.window, pane: pane)
-            }
         case .sessionOverlayResize:
             // pane overlays are always full, so ANY `--pane` is refused here, valid spelling or not.
             if request.args?.pane != nil {
@@ -158,7 +161,7 @@ extension ControlDispatcher {
             guard UUID(uuidString: token) != nil else { return ControlResponse(ok: false, error: "invalid page token") }
             return actions.claimPageServe(token)
         default:
-            preconditionFailure("dispatchSessionOverlayCommand called for \(request.cmd.rawValue)")
+            preconditionFailure("dispatchSynchronousOverlayCommand called for \(request.cmd.rawValue)")
         }
     }
 
