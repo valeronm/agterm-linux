@@ -17,12 +17,13 @@ extension ControlServer: PageServeHost {
     @MainActor
     func dispatchPageBridge(_ request: ControlRequest) async -> ControlResponse? {
         await withCheckedContinuation { continuation in
-            dispatchPageBridge(request) { continuation.resume(returning: $0) }
+            dispatchPageBridge({ request }, completion: { continuation.resume(returning: $0) })
         }
     }
 
     @MainActor
-    func dispatchPageBridge(_ request: ControlRequest, completion: @escaping @MainActor (ControlResponse?) -> Void) {
+    func dispatchPageBridge(_ resolve: @escaping @MainActor () -> ControlRequest?, completion: @escaping @MainActor (ControlResponse?) -> Void) {
+        guard let request = resolve() else { return }
         DispatchQueue.global().async {
             let response = self.performRequest(request)
             runOnMain { MainActor.assumeIsolated { completion(response) } }

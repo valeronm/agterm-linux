@@ -27,8 +27,9 @@ public protocol PageServeHost: AnyObject, SendableMetatype {
     func isCurrentPageClaim(_ page: UUID, token: String) -> Bool
     /// dispatchPageBridge runs one bridge request as a local page's would run; nil when control is unavailable.
     func dispatchPageBridge(_ request: ControlRequest) async -> ControlResponse?
-    /// Callback bridge entry point for hosts whose main loop does not drain Swift's main-actor executor.
-    func dispatchPageBridge(_ request: ControlRequest, completion: @escaping @MainActor (ControlResponse?) -> Void)
+    /// Callback bridge entry point for hosts whose main loop does not drain Swift's main-actor executor. Call `resolve`
+    /// when the request is about to run; nil means it has already answered, and `completion` is then not called.
+    func dispatchPageBridge(_ resolve: @escaping @MainActor () -> ControlRequest?, completion: @escaping @MainActor (ControlResponse?) -> Void)
     /// pageMimeType names a served file's type, read off the main actor.
     nonisolated static func pageMimeType(_ path: String) -> String
 
@@ -61,8 +62,12 @@ public struct PendingPageClaim: Sendable {
 }
 
 extension PageServeHost {
-    public func dispatchPageBridge(_ request: ControlRequest, completion: @escaping @MainActor (ControlResponse?) -> Void) {
-        Task { completion(await dispatchPageBridge(request)) }
+    public func dispatchPageBridge(_ resolve: @escaping @MainActor () -> ControlRequest?,
+                                   completion: @escaping @MainActor (ControlResponse?) -> Void) {
+        Task {
+            guard let request = resolve() else { return }
+            completion(await dispatchPageBridge(request))
+        }
     }
     public func pageChannelLost(_ page: UUID) {
         guard !reofferLostPage(page) else { return }
@@ -397,7 +402,21 @@ public final class PageServeStream {
     }
 
     private func relay(id: Int, request: String) {
-        Task { reply(await answer(id: id, request: request)) }
+        guard let host else { return reply(.failure(id: id, error: "page closed")) }
+        host.dispatchPageBridge({ [self] in
+            switch bridgeRequest(request) {
+            case .success(let built): return built
+            case .failure(let refusal):
+                reply(.failure(id: id, error: refusal.message))
+                return nil
+            }
+        }, completion: { [self] response in
+            guard let response else { return reply(.failure(id: id, error: "control is unavailable")) }
+            guard let encoded = try? JSONEncoder().encode(response) else {
+                return reply(.failure(id: id, error: "reply could not be encoded"))
+            }
+            reply(.reply(id: id, response: String(decoding: encoded, as: UTF8.self)))
+        })
     }
 
     /// reply sends the answer to a bridge or review request and frees its slot.
@@ -415,41 +434,30 @@ public final class PageServeStream {
         replies.async { _ = Self.sendWaiting(frame, owner) }
     }
 
-    /// answer resolves the page where it sits now and dispatches in the same main-actor turn, so a request
-    /// queued before its page closed or moved never runs against the old place.
-    private func answer(id: Int, request: String) async -> PageServeFrame {
-        if attachment != nil, case .url = source { return .failure(id: id, error: "a URL page has no bridge") }
+    /// A request queued before its page closed or moved must not run against the old place.
+    private func bridgeRequest(_ request: String) -> Result<ControlRequest, HtmlBridgeError> {
+        func refuse(_ message: String) -> Result<ControlRequest, HtmlBridgeError> { .failure(HtmlBridgeError(message: message)) }
+        if attachment != nil, case .url = source { return refuse("a URL page has no bridge") }
         if [.image, .markdown, .text, .document, .pdf, .unreadable, .review].contains(source.kind) {
-            return .failure(id: id, error: "this page has no bridge")
+            return refuse("this page has no bridge")
         }
         // a retired channel's queued request must not act on the page its replacement now serves
-        if attachment == nil, host?.pageServeStreams[page] !== self || ending { return .failure(id: id, error: "page closed") }
-        guard let host else { return .failure(id: id, error: "page closed") }
-        let built: ControlRequest
+        if attachment == nil, host?.pageServeStreams[page] !== self || ending { return refuse("page closed") }
+        guard let host else { return refuse("page closed") }
         let requested: Result<ControlRequest, HtmlBridgeError>
         if let attachment, let panel = host.pageAttachmentPanel(attachment, page: page) {
             requested = HtmlBridge.request(from: Data(request.utf8), panel: panel)
         } else {
             guard let place = attachment.map({ host.pageAttachmentPlace($0, page: page) }) ?? host.remotePagePlace(page) else {
-                return .failure(id: id, error: "page closed")
+                return refuse("page closed")
             }
             let origin = HtmlBridgePage(window: place.window?.uuidString, session: place.session, pane: place.pane)
             requested = HtmlBridge.request(from: Data(request.utf8), page: origin)
         }
-        switch requested {
-        case .success(let value): built = value
-        case .failure(let refusal): return .failure(id: id, error: refusal.message)
+        if case .success(let built) = requested, built.cmd == .sessionCloseChecked {
+            return refuse("session.close.checked is unavailable from a remote page")
         }
-        guard built.cmd != .sessionCloseChecked else {
-            return .failure(id: id, error: "session.close.checked is unavailable from a remote page")
-        }
-        guard let response = await host.dispatchPageBridge(built) else {
-            return .failure(id: id, error: "control is unavailable")
-        }
-        guard let encoded = try? JSONEncoder().encode(response) else {
-            return .failure(id: id, error: "reply could not be encoded")
-        }
-        return .reply(id: id, response: String(decoding: encoded, as: UTF8.self))
+        return requested
     }
 
     nonisolated private static func sendWaiting(_ frame: PageServeFrame, _ owner: ControlStreamOwner) -> Bool {
