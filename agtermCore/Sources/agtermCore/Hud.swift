@@ -542,8 +542,7 @@ public enum HudLayout {
     }
 }
 
-// Linux's terminal HUD helper still consumes the file-backed wire format used by the portable model.
-// Keep that encoding as an adapter extension while native hosts use the newer row layout methods above.
+// The wire format of the file Linux's terminal HUD helper reads.
 extension HudLayout {
     public static func paintGrid(for spec: HudSpec, size: HudPanelSize,
                                  pane: PaneMetrics) -> (columns: Int, rows: Int) {
@@ -564,48 +563,17 @@ extension HudLayout {
     public static func renderedBody(for spec: HudSpec, grid: (columns: Int, rows: Int), ownerPid: Int32) -> String {
         let interval = spec.spinner?.interval ?? HudSpinner.staticInterval
         let frames = (spec.spinner?.frames ?? []).map { " " + $0 }.joined()
-        let lines = spec.markdown ? markdownBody(for: spec, grid: grid).lines : bodyLines(for: spec)
-        let blockWidth = spec.markdown ? markdownBody(for: spec, grid: grid).blockWidth : 0
+        let rows = nativeRows(for: spec, columns: textColumns(in: grid.columns, for: spec), rows: grid.rows)
+        let gutter = spec.spinner == nil ? 0 : spinnerWidth
+        let blockWidth = spec.markdown ? max((rows.map(HudMarkdown.width).max() ?? 0) + gutter, 1) : 0
+        let indent = String(repeating: " ", count: gutter)
+        let lines = rows.enumerated().map { index, row in
+            guard spec.markdown else { return HudMarkdown.sanitized(row.map(\.text).joined()) }
+            return (index > 0 && !row.isEmpty ? indent : "") + HudMarkdown.sgr(row)
+        }
         let prefix = "\(grid.columns) \(grid.rows) \(spec.spinner != nil ? 1 : 0) \(ownerPid)"
         let color = foregroundSGR(spec.textColor)
         let header = [prefix, String(interval), color, String(blockWidth)].joined(separator: " ") + frames + "\n"
         return header + lines.map { $0 + "\n" }.joined()
-    }
-
-    private static func markdownBody(for spec: HudSpec, grid: (columns: Int, rows: Int)) -> (lines: [String], blockWidth: Int) {
-        let gutter = spec.spinner == nil ? 0 : 2
-        let rows = HudMarkdown.fitted(HudMarkdown.rows(HudMarkdown.lines(spec.message), width: max(grid.columns - 4 - gutter, 1)),
-                                      columns: max(grid.columns - 4 - gutter, 1), rows: max(grid.rows - verticalPadding(for: spec) * 2, 1))
-        let blockWidth = max((rows.map(HudMarkdown.width).max() ?? 0) + gutter, 1)
-        let indent = String(repeating: " ", count: gutter)
-        return (rows.enumerated().map { index, row in (index > 0 && !row.isEmpty ? indent : "") + HudMarkdown.sgr(row) }, blockWidth)
-    }
-
-    private static func bodyLines(for spec: HudSpec) -> [String] {
-        var lines = wrap(spec.message, columns: maxColumns)
-        let detail = wrap(spec.detail ?? "", columns: maxColumns)
-        if !detail.isEmpty { if !lines.isEmpty { lines.append("") }; lines.append(contentsOf: detail) }
-        return lines
-    }
-
-    private static func wrap(_ text: String, columns: Int) -> [String] {
-        let width = max(columns, 1)
-        var lines: [String] = []
-        for paragraph in text.precomposedStringWithCanonicalMapping.split(separator: "\n") {
-            var current = ""
-            for word in paragraph.split(separator: " ") {
-                let value = String(word)
-                if current.isEmpty {
-                    current = value
-                } else if cellCount(current) + 1 + cellCount(value) <= width {
-                    current += " " + value
-                } else {
-                    lines.append(current)
-                    current = value
-                }
-            }
-            if !current.isEmpty { lines.append(current) }
-        }
-        return lines
     }
 }

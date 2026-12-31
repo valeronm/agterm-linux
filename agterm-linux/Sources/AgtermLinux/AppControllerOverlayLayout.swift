@@ -3,11 +3,9 @@ import agtermCore
 
 @MainActor
 extension AppController {
-    func refreshHudMeasurement(_ session: Session) {
-        guard session.hudActive, let spec = session.hudSpec else { return }
+    @discardableResult func remeasureHud(_ session: Session) -> Bool {
         let metrics = hudPaneMetrics(for: session, pane: session.hudTargetPane, fontSize: session.hudFontSize)
-        store.updateHud(session.id, spec: spec, size: HudLayout.panelSize(for: spec, pane: metrics), paneIdentity: session.hudPaneIdentity)
-        _ = writeHudBody(session, pane: metrics)
+        return store.remeasureHud(session.id, pane: metrics) && writeHudBody(session, pane: metrics)
     }
 
     func mountFloatingOverlayFrame(

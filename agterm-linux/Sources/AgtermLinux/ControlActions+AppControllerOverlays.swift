@@ -119,10 +119,11 @@ extension AppController {
             }
             let hud = session.hudActive
             if hud, sizePercent == nil { return err(OverlayHudError.fullResize) }
-            let previousSize = session.overlaySizePercent
+            let previousSize = session.hudPanelSize
+            let previousForcedWidth = session.hudResizedWidthPercent
             guard store.resizeOverlay(id, sizePercent: sizePercent) else { return err("no overlay") }
-            if hud, !writeHudBody(session, pane: hudPaneMetrics(for: session)) {
-                store.resizeOverlay(id, sizePercent: previousSize)
+            if hud, !remeasureHud(session) {
+                if let previousSize { store.setHudSize(id, size: previousSize, forcedWidthPercent: previousForcedWidth) }
                 return err(OverlayHudError.writeFailed)
             }
             reconcile(focusActive: !hud)

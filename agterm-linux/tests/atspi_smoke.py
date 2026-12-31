@@ -1609,6 +1609,21 @@ def verify_upstream_control_parity(env):
             f"invalid HUD pane was accepted: {invalid_hud}"
         )
         assert parity_session().get("hud", {}).get("pane") == "left"
+
+        def hud_height(command, **args):
+            changed = raw_control_json(env, {
+                "cmd": command, "target": initial_session, "args": {**args, "window": window_id},
+            })
+            assert changed["ok"], changed
+            return parity_session()["hud"]["heightPercent"]
+
+        wrapping = {"message": "Deploying the new build to staging", "pane": "left"}
+        opened_height = hud_height("session.hud.update", **wrapping)
+        resized_height = hud_height("session.overlay.resize", sizePercent=40)
+        measured_height = hud_height("session.hud.update", **wrapping, sizePercent=40)
+        assert resized_height == measured_height > opened_height, (
+            f"narrowed HUD kept a height its text does not fit: {opened_height}, {resized_height}, {measured_height}"
+        )
         assert raw_control_json(env, {
             "cmd": "session.hud.close", "target": initial_session,
             "args": {"window": window_id},
