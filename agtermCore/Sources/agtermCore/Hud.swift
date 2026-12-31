@@ -560,20 +560,45 @@ extension HudLayout {
         return "38;2;" + channels.map(String.init).joined(separator: ";")
     }
 
-    public static func renderedBody(for spec: HudSpec, grid: (columns: Int, rows: Int), ownerPid: Int32) -> String {
-        let interval = spec.spinner?.interval ?? HudSpinner.staticInterval
-        let frames = (spec.spinner?.frames ?? []).map { " " + $0 }.joined()
+    /// The painter puts the spinner's current frame in place of this mark. `HudMarkdown.sanitized` keeps it out of text.
+    static let spinnerMark = "\u{1A}"
+
+    /// Every row leaves here finished, its offset included, because the painter cannot tell a row's width from its
+    /// escape bytes.
+    public static func renderedBody(for spec: HudSpec, grid: (columns: Int, rows: Int), links: HudLinkSettings,
+                                    ownerPid: Int32) -> String {
         let rows = nativeRows(for: spec, columns: textColumns(in: grid.columns, for: spec), rows: grid.rows)
         let gutter = spec.spinner == nil ? 0 : spinnerWidth
-        let blockWidth = spec.markdown ? max((rows.map(HudMarkdown.width).max() ?? 0) + gutter, 1) : 0
-        let indent = String(repeating: " ", count: gutter)
+        let sharesEdge = spec.markdown || spec.alignLeading
+        let block = (rows.map(HudMarkdown.width).max() ?? 0) + gutter
         let lines = rows.enumerated().map { index, row in
-            guard spec.markdown else { return HudMarkdown.sanitized(row.map(\.text).joined()) }
-            return (index > 0 && !row.isEmpty ? indent : "") + HudMarkdown.sgr(row)
+            let spins = index == 0 && spec.spinner != nil
+            guard spins || !row.isEmpty else { return "" }
+            let indent = sharesEdge && !spins ? gutter : 0
+            let width = sharesEdge ? block : HudMarkdown.width(row) + (spins ? gutter : 0)
+            let left = spec.alignLeading ? horizontalPadding : max((grid.columns - width) / 2, 0)
+            return String(repeating: " ", count: left + indent) + (spins ? spinnerMark + " " : "")
+                + HudMarkdown.sgr(row, links: links)
         }
-        let prefix = "\(grid.columns) \(grid.rows) \(spec.spinner != nil ? 1 : 0) \(ownerPid)"
-        let color = foregroundSGR(spec.textColor)
-        let header = [prefix, String(interval), color, String(blockWidth)].joined(separator: " ") + frames + "\n"
-        return header + lines.map { $0 + "\n" }.joined()
+        // Fields keep their positions, unread ones included: the helper can come from a newer build than the app.
+        let header = ["\(grid.columns)", "\(grid.rows)", spec.spinner == nil ? "0" : "1", "\(ownerPid)",
+                      "\(spec.spinner?.interval ?? HudSpinner.staticInterval)", foregroundSGR(spec.textColor)]
+        return ([(header + (spec.spinner?.frames ?? [])).joined(separator: " ")] + lines).map { $0 + "\n" }.joined()
+    }
+}
+
+/// Which links a HUD opens: `detected` covers the URLs and paths `HudMarkdown.detectingLinks` finds, `explicit`
+/// the links Markdown parsing makes, bare addresses included.
+public struct HudLinkSettings: Equatable, Sendable {
+    public var detected: Bool
+    public var explicit: Bool
+
+    public init(detected: Bool = true, explicit: Bool = true) {
+        self.detected = detected
+        self.explicit = explicit
+    }
+
+    func target(of run: HudMarkdown.Run) -> String? {
+        (run.style.contains(.detectedLink) ? detected : explicit) ? run.link : nil
     }
 }

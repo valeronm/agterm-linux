@@ -238,7 +238,7 @@ private struct LinuxParser {
             } else if chars[index] == "`", let end = chars[(index + 1)...].firstIndex(of: "`") {
                 append(String(chars[(index + 1)..<end]), style: base, separate: true)
                 index = end + 1
-            } else if let link = linkText(chars, at: index) {
+            } else if let link = linkText(chars, at: index) ?? bareLink(chars, at: index) {
                 append(link.text, style: link.target == nil ? style : style.union(.underline), separate: true, link: link.target)
                 index = link.next
             } else if let entity = numericEntity(chars, at: index) {
@@ -276,6 +276,63 @@ private struct LinuxParser {
         let destination = String(chars[(close + 2)..<end])
         let target = image ? nil : URL(string: destination).flatMap(HudMarkdown.linkTarget)
         return (String(chars[(open + 1)..<close]), end + 1, target)
+    }
+
+    private static let bareLinkPattern = try? NSRegularExpression(
+        pattern: #"^(?:((?i:https?|ftp)://)[\p{L}\p{N}].*|(www\.)[\p{L}\p{N}\-_].*"#
+            + #"|(?:mailto:)?[A-Za-z0-9.+\-_]+@(?:[A-Za-z0-9\-_]+\.)+[A-Za-z0-9\-_]*[A-Za-z](?![A-Za-z0-9\-_]))"#)
+
+    /// The bare URLs, `www.` hosts and mail addresses that Foundation's parser links on Darwin, by the rules of
+    /// cmark-gfm's autolink extension. The extension links no URL inside open brackets; here a URL ends at an unmatched `]`.
+    private func bareLink(_ chars: [Character], at start: Int) -> (text: String, next: Int, target: String?)? {
+        func isWord(_ char: Character) -> Bool { char.isASCII && (char.isLetter || char.isNumber) }
+        let previous = start > 0 ? chars[start - 1] : " "
+        guard isWord(chars[start]) || ".+-_".contains(chars[start]), !(previous.isASCII && previous.isLetter) else { return nil }
+        let rest = String(chars[start...].prefix { !$0.isWhitespace && $0 != "<" })
+        guard let match = Self.bareLinkPattern?.firstMatch(in: rest, range: NSRange(rest.startIndex..., in: rest)),
+              let range = Range(match.range, in: rest) else { return nil }
+        let text = trimmedBareLink(rest[range])
+        var address = String(text)
+        if let scheme = Range(match.range(at: 1), in: rest) {
+            guard linksHost(rest[scheme.upperBound...]) else { return nil }
+        } else if match.range(at: 2).location != NSNotFound {
+            guard previous.isWhitespace || "*_~(".contains(previous), linksHost(rest[...]) else { return nil }
+            address = "http://" + address
+        } else {
+            guard !isWord(previous), !".+-_".contains(previous) else { return nil }
+            if !address.hasPrefix("mailto:") { address = "mailto:" + address }
+        }
+        guard let target = URL(string: address).flatMap(HudMarkdown.linkTarget) else { return nil }
+        return (String(text), start + text.count, target)
+    }
+
+    /// A host has no underscore in its last two labels.
+    private func linksHost(_ text: Substring) -> Bool {
+        let host = text.prefix { $0.isLetter || $0.isNumber || "-_.".contains($0) }
+        return !host.split(separator: ".", omittingEmptySubsequences: false).suffix(2).contains { $0.contains("_") }
+    }
+
+    private func trimmedBareLink(_ match: Substring) -> Substring {
+        var depth = 0
+        var link = match.prefix {
+            if $0 == "[" { depth += 1 }
+            if $0 == "]" { depth -= 1 }
+            return depth >= 0
+        }
+        while let last = link.last {
+            if "?!.,:*_~'\"".contains(last) {
+                link.removeLast()
+            } else if last == ")", link.filter({ $0 == ")" }).count > link.filter({ $0 == "(" }).count {
+                link.removeLast()
+            } else if last == ";" {
+                let name = link.dropLast().reversed().prefix { $0.isASCII && $0.isLetter }
+                let entity = link.dropLast(1 + name.count)
+                link = !name.isEmpty && entity.last == "&" ? entity.dropLast() : link.dropLast()
+            } else {
+                break
+            }
+        }
+        return link
     }
 
     private func numericEntity(_ chars: [Character], at start: Int) -> (text: String, next: Int)? {
@@ -338,15 +395,16 @@ private struct LinuxParser {
 extension HudMarkdown {
     /// sgr encodes `row` for the painter, closing every style and OSC 8 link by the end of the row. Styles are closed
     /// with their own resets, since SGR 0 would also drop the header's text color.
-    static func sgr(_ row: [Run]) -> String {
+    static func sgr(_ row: [Run], links: HudLinkSettings) -> String {
         var out = ""
         var current: Style = []
         var link: String?
         for run in row where !run.text.isEmpty {
-            if run.link != link { out += hyperlink(run.link) }
+            let target = links.target(of: run)
+            if target != link { out += hyperlink(target) }
             out += transition(from: current, to: run.style) + sanitized(run.text)
             current = run.style
-            link = run.link
+            link = target
         }
         return out + transition(from: current, to: []) + (link == nil ? "" : hyperlink(nil))
     }

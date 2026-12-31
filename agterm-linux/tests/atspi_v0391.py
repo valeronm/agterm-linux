@@ -131,6 +131,34 @@ def verify_v0391(env, state):
             assert file.read() == "https://example.invalid/hud-link"
         assert row(parent).get("hud"), "opening the link replaced its HUD"
         request("session.hud.close", parent)
+
+        wrapped = "https://example.invalid/" + "/".join(f"segment{index:02}" for index in range(9))
+        request("session.hud.open", parent, {"message": wrapped, "sizePercent": 40})
+        wait_for(hud_panel, "plain HUD panel has no accessible bounds")
+
+        def opened_link():
+            if os.path.exists(capture):
+                os.unlink(capture)
+            time.sleep(0.8)  # the helper repaints twice a second
+            for offset in range(window_extents(hud_panel()).height // 2 - 30, 0, -12):
+                mouse_click(hud_panel, process.pid, button="left", modifier="ctrl", dy=offset, x_fraction=0.45)
+                time.sleep(0.2)
+                if os.path.exists(capture):
+                    with open(capture, encoding="utf-8") as file:
+                        return file.read()
+            return None
+
+        assert opened_link() == wrapped, "a lower row of a wrapped URL did not open the whole URL"
+        scoped = os.path.join(state, "config", "ghostty.conf")
+        for setting, expected in (("link-url = false", None), ("link-osc8 = false", wrapped)):
+            with open(scoped, "w", encoding="utf-8") as file:
+                file.write(setting + "\n")
+            request("config.reload", global_command=True)
+            opened = opened_link()
+            assert opened == expected, f"with {setting} an open plain HUD's URL opened {opened}"
+        os.unlink(scoped)
+        request("config.reload", global_command=True)
+        request("session.hud.close", parent)
         request("browser.links", args={"mode": "overlay50"}, global_command=True)
         assert request("browser.links", global_command=True)["text"] == "overlay50"
 

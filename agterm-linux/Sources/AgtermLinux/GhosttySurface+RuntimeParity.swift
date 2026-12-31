@@ -9,6 +9,13 @@ extension GhosttySurface {
         guard waitAfterCommand else { return "" }
         return (backedByZmx ? "abnormal-command-exit-runtime = 0\n" : "") + "wait-after-command = true\n"
     }
+    var drawsHud: Bool {
+        guard let session = controller?.store.session(withID: sessionID) else { return false }
+        return session.hudActive && session.overlaySurface === self
+    }
+    var ownsConfig: Bool { waitAfterCommand || drawsHud }
+    /// A HUD's body already holds every link the user's settings allow, each with its whole target.
+    var linkConfig: [String] { drawsHud ? ["link-url = false", "link-osc8 = true"] : [] }
     /// Reserve the one exit transition for an explicit zmx kill. The later libghostty child-exit action
     /// becomes inert, so the already-finalized daemon cannot close or promote the pane twice.
     func claimProcessExit() -> Bool {
