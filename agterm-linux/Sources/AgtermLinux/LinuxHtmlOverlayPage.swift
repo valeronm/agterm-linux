@@ -59,6 +59,7 @@ final class LinuxHtmlOverlayPage {
     let manager: OpaquePointer
     private var inputController: OpaquePointer?
     private var fileDropTarget: OpaquePointer?
+    private let menuReload = g_simple_action_new("agterm-reload", nil)
     var escapeHeld = false
     var escapePressTime: UInt32 = 0
     private var strip: OpaquePointer?
@@ -147,8 +148,10 @@ final class LinuxHtmlOverlayPage {
         if let inputController { agterm_disconnect_signals(RAW(inputController), data) }
         if let fileDropTarget { agterm_disconnect_signals(RAW(fileDropTarget), data) }
         for button in buttons.values { agterm_disconnect_signals(RAW(button), data) }
+        agterm_disconnect_signals(RAW(menuReload), data)
         webkit_web_view_stop_loading(cast(webView))
         controller?.moveHtmlRoot(root, into: nil)
+        g_object_unref(RAW(menuReload))
         g_object_unref(RAW(manager))
         g_object_unref(RAW(root))
     }
@@ -172,14 +175,15 @@ final class LinuxHtmlOverlayPage {
         if newer.reloadTarget == .current, !loadFailed { reloadShown() } else { loadOriginal() }
     }
 
-    private func reloadShown() {
+    func reloadShown() {
+        if reloadReadsSource { loadOriginal() } else { webkit_web_view_reload(cast(webView)) }
+    }
+
+    private var reloadReadsSource: Bool {
         // A page loaded from a string has an about: address, and WebKit keeps no copy of it to reload.
         // `imageSource` serves a PDF's staged bytes only once.
-        if overlay.source.kind != .pdf, let uri = webkit_web_view_get_uri(cast(webView)), !String(cString: uri).hasPrefix("about:") {
-            webkit_web_view_reload(cast(webView))
-        } else {
-            loadOriginal()
-        }
+        guard overlay.source.kind != .pdf, let uri = webkit_web_view_get_uri(cast(webView)) else { return true }
+        return String(cString: uri).hasPrefix("about:")
     }
 
     func applyTheme(_ newer: HtmlOverlayTheme) {
@@ -504,6 +508,8 @@ final class LinuxHtmlOverlayPage {
             (OpaquePointer?, Int32, gpointer?) -> Void, to: GCallback.self), data)
         connect(webView, "context-menu", unsafeBitCast(onHtmlContextMenu as @convention(c)
             (OpaquePointer?, OpaquePointer?, OpaquePointer?, gpointer?) -> gboolean, to: GCallback.self), data)
+        connect(menuReload, "activate", unsafeBitCast(onHtmlMenuReload as @convention(c)
+            (OpaquePointer?, OpaquePointer?, gpointer?) -> Void, to: GCallback.self), data)
     }
 
     func loadChanged(_ event: Int32) {
@@ -609,7 +615,23 @@ final class LinuxHtmlOverlayPage {
         return hasFileTransfer(gdk_clipboard_get_formats(clipboard))
     }
 
-    func blockFileContextMenu() -> gboolean { clipboardHasFileTransfer ? 1 : 0 }
+    func contextMenu(_ menu: OpaquePointer?) -> gboolean {
+        if clipboardHasFileTransfer { return 1 }
+        if reloadReadsSource { replaceReload(in: menu) }
+        return 0
+    }
+
+    private func replaceReload(in menu: OpaquePointer?) {
+        for position in 0..<webkit_context_menu_get_n_items(menu) {
+            guard let item = webkit_context_menu_get_item_at_position(menu, position),
+                  webkit_context_menu_item_get_stock_action(item) == WEBKIT_CONTEXT_MENU_ACTION_RELOAD else { continue }
+            // Reading the stock label needs WebKitGTK 2.52, and the packages set no minimum version.
+            let replacement = webkit_context_menu_item_new_from_gaction(menuReload, "_Reload", nil)
+            webkit_context_menu_remove(menu, item)
+            webkit_context_menu_insert(menu, replacement, gint(position))
+            return
+        }
+    }
 
     func userEvent(_ event: OpaquePointer?) -> gboolean {
         guard let event else { return 0 }
@@ -681,7 +703,9 @@ private let onHtmlUserEvent: @MainActor @convention(c) (OpaquePointer?, OpaquePo
     { _, event, data in htmlPage(data)?.userEvent(event) ?? 0 }
 private let onHtmlContextMenu: @MainActor @convention(c)
     (OpaquePointer?, OpaquePointer?, OpaquePointer?, gpointer?) -> gboolean =
-    { _, _, _, data in htmlPage(data)?.blockFileContextMenu() ?? 0 }
+    { _, menu, _, data in htmlPage(data)?.contextMenu(menu) ?? 0 }
+private let onHtmlMenuReload: @MainActor @convention(c) (OpaquePointer?, OpaquePointer?, gpointer?) -> Void =
+    { _, _, data in htmlPage(data)?.reloadShown() }
 
 private let onHtmlClose: @MainActor @convention(c) (OpaquePointer?, gpointer?) -> Void = { _, data in
     guard let data else { return }

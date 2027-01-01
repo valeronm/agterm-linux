@@ -6,7 +6,7 @@ import subprocess
 import sys
 import time
 
-from atspi_smoke import Atspi, CTL, launch, mouse_click, named, press_x11_key, raw_control_json, stop, wait_for
+from atspi_smoke import Atspi, CTL, collect, launch, mouse_click, named, press_x11_key, raw_control_json, stop, wait_for
 from atspi_v0441 import ClipboardOwner
 
 
@@ -135,8 +135,14 @@ def verify_v0472(env, state):
         from x11_capture import capture
         wait_for(lambda: capture().get_pixels().count(bytes((255, 0, 0))) > 10000, "PDF red rectangle did not render", timeout=10)
         pdf.write_bytes(simple_pdf().replace(b'1 0 0 rg', b'1 1 0 rg'))
+        mouse_click(lambda: collect(app, role='frame')[0], process.pid)
+        time.sleep(0.5)
+        # WebKit's menu is not in the accessibility tree: Reload is its fourth item, below the pointer.
+        subprocess.run(['xdotool', 'mousemove_relative', '46', '101', 'click', '1'], check=True)
+        wait_for(lambda: capture().get_pixels().count(bytes((255, 255, 0))) > 10000, 'menu Reload did not read the PDF again', timeout=10)
+        pdf.write_bytes(simple_pdf())
         request('session.overlay.reload', second, current=True)
-        wait_for(lambda: capture().get_pixels().count(bytes((255, 255, 0))) > 10000, 'PDF reload did not read the file again', timeout=10)
+        wait_for(lambda: capture().get_pixels().count(bytes((255, 0, 0))) > 10000, 'PDF reload did not read the file again', timeout=10)
         request('session.overlay.close', second)
         cursor = request("events.read")["events"]
 
