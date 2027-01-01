@@ -148,6 +148,36 @@ def verify_overlay_visual(env, state):
         drawn, asked = marker_size("page-opened-hidden"), session_row(other)
         assert all(abs(got - asked[axis]) < 4 for got, axis in zip(drawn, ("overlayWidth", "overlayHeight"))), (
             f"a page opened in a hidden session is {drawn} px, not {asked['overlayWidth']}x{asked['overlayHeight']}")
+        request("session.select", target=covered)
+        request("session.overlay.close", target=covered)
+        request("session.split", {"mode": "on"}, covered)
+        request("session.overlay.open", {"html": page, "cwd": pages, "pane": "left"}, covered)
+        wait_for(lambda: session_row(covered).get("htmlOverlays", [{}])[0].get("state") == "loaded",
+                 "the left pane's page did not load")
+        outer, sidebar = window_extents(collect(app, role="frame")[0]), sidebar_column(app)
+        left = sidebar.x + sidebar.width
+        point = (left + (outer.width - left) / 4, outer.height / 2)
+        request("session.focus", {"pane": "left"}, covered)
+        focused = picture("pane-page-focused", point)
+        assert max(abs(a - b) for a, b in zip(before, focused)) <= 2, (
+            f"the focused pane's page is dimmed: {before} -> {focused}")
+        request("session.focus", {"pane": "right"}, covered)
+        unfocused = picture("pane-page-unfocused", point)
+        assert max(abs(a - b) for a, b in zip(before, unfocused)) > 30, (
+            f"the unfocused pane's page is not dimmed: {before} -> {unfocused}")
+        request("session.overlay.open", {"html": page, "cwd": pages, "sizePercent": 30}, covered)
+        behind = picture("pane-page-behind-card", point)
+        assert max(abs(a - b) for a, b in zip(unfocused, behind)) < 20, (
+            f"a page behind a floating page is dimmed twice: {unfocused} -> {behind}")
+        request("session.overlay.close", target=covered)
+        request("dashboard", {"targets": [covered]}, None)
+        time.sleep(0.5)
+        subprocess.run(["xdotool", "key", "--clearmodifiers", "Left"], check=True)
+        subprocess.run(["xdotool", "key", "--clearmodifiers", "Return"], check=True)
+        wait_for(lambda: not session_row(covered).get("splitFocused"), "the dashboard did not enter the left pane")
+        entered = picture("pane-page-entered", point)
+        assert max(abs(a - b) for a, b in zip(before, entered)) <= 2, (
+            f"the page of the pane entered from the dashboard is dimmed: {before} -> {entered}")
         print(f"OK: floating HTML and program overlays hide and restore pixels at {scale}x without losing content")
     finally:
         stop(process)

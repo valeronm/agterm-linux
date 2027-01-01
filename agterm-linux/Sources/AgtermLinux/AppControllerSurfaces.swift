@@ -690,6 +690,8 @@ extension AppController {
         }
         updateFloatingOverlayVisibility(activeID: presentedID)
         applyTerminalZoomLayout()
+        // A page that takes the focus here reports none, unlike a terminal.
+        if let active { updatePaneDim(active) }
         updateCoverDimming()
         LinuxHtmlOverlayRegistry.shared.refreshVisibility(in: store, selected: active?.id,
                                                           covered: dashboard.isOpen || quickVisible || terminalZoom.target != nil)

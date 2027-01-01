@@ -56,6 +56,10 @@ struct SplitPaneLayoutTests {
             fixedBackground: "#123456", themeBackground: "#abcdef") == "#123456")
         #expect(AppController.paneOverlayWashColor(
             fixedBackground: nil, themeBackground: "#abcdef") == "#abcdef")
+        #expect(AppController.paneOverlayWashColor(
+            fixedBackground: "123456", themeBackground: "#abcdef") == "#123456")
+        #expect(AppController.paneOverlayWashColor(
+            fixedBackground: "red; } * { color: red", themeBackground: "#112233") == "#112233")
     }
 
     @Test("hidden split does not retain a live divider hit target")

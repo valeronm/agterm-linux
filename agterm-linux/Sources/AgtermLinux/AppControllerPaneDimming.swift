@@ -3,6 +3,26 @@ import Foundation
 import agtermCore
 
 @MainActor
+struct PaneWash {
+    let widget: OpaquePointer
+    let provider: OpaquePointer
+}
+
+@MainActor
+extension PaneWash {
+    init() {
+        widget = OpaquePointer(gtk_box_new(GTK_ORIENTATION_VERTICAL, 0))
+        provider = OpaquePointer(gtk_css_provider_new())
+        gtk_widget_set_hexpand(W(widget), 1)
+        gtk_widget_set_vexpand(W(widget), 1)
+        gtk_widget_set_can_target(W(widget), 0)
+        gtk_widget_set_focusable(W(widget), 0)
+        gtk_style_context_add_provider(gtk_widget_get_style_context(W(widget)), provider, 651)
+        g_object_unref(RAW(provider))
+    }
+}
+
+@MainActor
 extension AppController {
     static func paneSurfaceOpacities(
         isSplit: Bool, splitFocused: Bool, dimmed: Double, backdropActive: Bool
@@ -26,7 +46,10 @@ extension AppController {
     }
 
     static func paneOverlayWashColor(fixedBackground: String?, themeBackground: String?) -> String {
-        fixedBackground ?? themeBackground ?? "#000000"
+        guard let fixedBackground, WatermarkConfig.isValidColorHex(fixedBackground) else {
+            return themeBackground ?? "#000000"
+        }
+        return fixedBackground.hasPrefix("#") ? fixedBackground : "#" + fixedBackground
     }
 
     func renderedWindowOpacity(_ override: Double? = nil) -> Double {
@@ -40,8 +63,7 @@ extension AppController {
         let windowOpacity = renderedWindowOpacity(windowOpacity)
         let muteOpacity = Self.scaledMuteOpacity(rawMuteOpacity, renderedWindowOpacity: windowOpacity)
         let dimmed = 1.0 - muteOpacity
-        let floatingProgram = s.programOverlayVisible && s.overlaySizePercent != nil
-        let backdropActive = s.id == store.selectedSessionID && (quickFramePresented || floatingProgram)
+        let backdropActive = s.id == presentedSession?.id && dimsPresentedSession
         let opacities = Self.paneSurfaceOpacities(
             isSplit: s.isSplit, splitFocused: s.splitFocused,
             dimmed: dimmed, backdropActive: backdropActive)
@@ -56,22 +78,25 @@ extension AppController {
         }
         if let main = surfaces[s.id] { gtk_widget_set_opacity(W(main.rootWidget), opacities.left) }
         if let split = splitSurfaces[s.id] { gtk_widget_set_opacity(W(split.rootWidget), opacities.right) }
-        if let wash = leftOverlayWashes[s.id] {
-            updatePaneOverlayWashColor(s, pane: .left)
-            gtk_widget_set_opacity(W(wash), Self.paneOverlayWashOpacity(
-                isSplit: s.isSplit, splitFocused: s.splitFocused, pane: .left,
-                scaledMuteOpacity: muteOpacity, backdropActive: backdropActive))
-        }
-        if let wash = rightOverlayWashes[s.id] {
-            updatePaneOverlayWashColor(s, pane: .right)
-            gtk_widget_set_opacity(W(wash), Self.paneOverlayWashOpacity(
-                isSplit: s.isSplit, splitFocused: s.splitFocused, pane: .right,
+        for pane in OverlayPane.allCases {
+            guard let wash = shownPaneWash(s, pane: pane) else { continue }
+            updatePaneOverlayWashColor(s, pane: pane, provider: wash.provider)
+            gtk_widget_set_opacity(W(wash.widget), Self.paneOverlayWashOpacity(
+                isSplit: s.isSplit, splitFocused: s.splitFocused, pane: pane,
                 scaledMuteOpacity: muteOpacity, backdropActive: backdropActive))
         }
     }
 
-    private func updatePaneOverlayWashColor(_ session: Session, pane: OverlayPane) {
-        guard let provider = paneOverlayWashProvider(session.id, pane: pane) else { return }
+    private func shownPaneWash(_ session: Session, pane: OverlayPane) -> PaneWash? {
+        if let page = session.paneOverlay(pane)?.html {
+            return LinuxHtmlOverlayRegistry.shared.existing(page.id)?.wash
+        }
+        guard let widget = paneOverlayWash(session.id, pane: pane),
+              let provider = paneOverlayWashProvider(session.id, pane: pane) else { return nil }
+        return PaneWash(widget: widget, provider: provider)
+    }
+
+    private func updatePaneOverlayWashColor(_ session: Session, pane: OverlayPane, provider: OpaquePointer) {
         let color = Self.paneOverlayWashColor(
             fixedBackground: session.paneOverlay(pane)?.backgroundColor,
             themeBackground: GhosttyApp.shared.currentThemeBackgroundHex)
@@ -95,7 +120,11 @@ extension AppController {
         let floatingOpacity = Self.floatingFrameOpacity(quickVisible: quickFramePresented, dimmed: dimmed)
         for frame in floatingOverlayFrames.values { gtk_widget_set_opacity(W(frame), floatingOpacity) }
         guard let stack = presentedSession.flatMap({ sessionStacks[$0.id] }), !dashboard.isOpen else { return }
-        gtk_widget_set_opacity(W(stack), quickFramePresented || floatingCoverShown ? dimmed : 1.0)
+        gtk_widget_set_opacity(W(stack), dimsPresentedSession ? dimmed : 1.0)
+    }
+
+    private var dimsPresentedSession: Bool {
+        !dashboard.isOpen && (quickFramePresented || floatingCoverShown)
     }
 
     static func floatingFrameOpacity(quickVisible: Bool, dimmed: Double) -> Double {

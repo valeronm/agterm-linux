@@ -39,6 +39,7 @@ final class LinuxHtmlOverlayPage {
 
     let id: UUID
     let root: OpaquePointer
+    let wash = PaneWash()
     let webView: OpaquePointer
     let backgroundColor: String?
     weak var controller: AppController?
@@ -95,7 +96,7 @@ final class LinuxHtmlOverlayPage {
             webView = op(agterm_web_view_new_ephemeral(manager, settings))!
         }
         g_object_unref(RAW(settings))
-        root = OpaquePointer(gtk_box_new(GTK_ORIENTATION_VERTICAL, 0))
+        root = OpaquePointer(gtk_overlay_new())
         g_object_ref_sink(RAW(root))
         title = OpaquePointer(gtk_label_new(nil))
         pageTitle = OpaquePointer(gtk_label_new(nil))
@@ -419,7 +420,8 @@ final class LinuxHtmlOverlayPage {
             ("hide", "window-minimize-symbolic", "Hide"),
             ("close", "window-close-symbolic", "Close"),
         ] { addButton(name, icon: icon, tooltip: tooltip, to: strip) }
-        gtk_box_append(cast(root), W(strip))
+        guard let column = OpaquePointer(gtk_box_new(GTK_ORIENTATION_VERTICAL, 0)) else { return }
+        gtk_box_append(cast(column), W(strip))
         guard let content = OpaquePointer(gtk_overlay_new()) else { return }
         gtk_widget_set_hexpand(W(content), 1)
         gtk_widget_set_vexpand(W(content), 1)
@@ -433,7 +435,10 @@ final class LinuxHtmlOverlayPage {
         gtk_widget_add_css_class(W(errorLabel), "error")
         gtk_widget_set_visible(W(errorLabel), 0)
         gtk_overlay_add_overlay(content, W(errorLabel))
-        gtk_box_append(cast(root), W(content))
+        gtk_box_append(cast(column), W(content))
+        gtk_overlay_set_child(root, W(column))
+        gtk_widget_set_opacity(W(wash.widget), 0)
+        gtk_overlay_add_overlay(root, W(wash.widget))
         gtk_widget_set_hexpand(W(root), 1)
         gtk_widget_set_vexpand(W(root), 1)
         refreshToolbar()
