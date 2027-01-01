@@ -71,9 +71,12 @@ install -m644 "$APP/vendor/zmx/LICENSE" "$DEST/share/agterm/ZMX-LICENSE"
 printf '%s\n' "${AGTERM_PACKAGE_VERSION:-dev}" > "$DEST/share/agterm/VERSION"
 UPSTREAM_VERSION="${AGTERM_PACKAGE_VERSION:-dev}"
 UPSTREAM_VERSION="${UPSTREAM_VERSION%%+*}"
-if [[ -r "$ROOT/packaging/linux/server/v$UPSTREAM_VERSION.sha256" ]]; then
-  install -m644 "$ROOT/packaging/linux/server/v$UPSTREAM_VERSION.sha256" "$DEST/share/agterm/agterm-server.sha256"
+SERVER_CHECKSUMS="$ROOT/packaging/linux/server/v$UPSTREAM_VERSION.sha256"
+if [[ -r "$SERVER_CHECKSUMS" ]]; then
+  install -m644 "$SERVER_CHECKSUMS" "$DEST/share/agterm/agterm-server.sha256"
   printf '%s\n' "$UPSTREAM_VERSION" > "$DEST/share/agterm/UPSTREAM_VERSION"
+elif [[ "$UPSTREAM_VERSION" != dev ]]; then
+  echo "warning: agtermctl server install will not work in this build: missing $SERVER_CHECKSUMS" >&2
 fi
 printf '%s\n' "${AGTERM_PACKAGE_COMMIT:-$(git -C "$ROOT" rev-parse HEAD)}" > "$DEST/share/agterm/COMMIT"
 
