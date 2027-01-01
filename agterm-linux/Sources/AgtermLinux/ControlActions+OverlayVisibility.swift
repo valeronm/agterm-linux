@@ -31,11 +31,7 @@ extension AppController {
 
     /// Layout and input use the visible layer; occupancy continues to own lifetime, reads, and exit codes.
     func applyOverlayVisibility(_ session: Session) {
-        if let stack = sessionStacks[session.id] {
-            let page = session.fullOverlayVisible ? (session.htmlOverlayActive ? "html" : "overlay")
-                : session.scratchActive ? "scratch" : "main"
-            gtk_stack_set_visible_child_name(stack, page)
-        }
+        showTopPage(of: session)
         let sessionShown = session.hudActive || session.coverOverlayVisible
         if let frame = floatingOverlayFrames[session.id] {
             gtk_widget_set_opacity(W(frame), sessionShown ? 1 : 0)

@@ -2192,7 +2192,7 @@ def verify_control_ask(env):
             page = os.path.join(env["AGTERM_STATE_DIR"], "under-ask.html")
             with open(page, "w", encoding="utf-8") as handle:
                 handle.write("<body>Under the ask")
-            for kind, opening in (("program", ["sh", "--size-percent", "90"]), ("page", ["--html", page])):
+            for kind, opening in (("program", ["sh"]), ("page", ["--html", page, "--size-percent", "90"])):
                 waiting = raw_control_json(env, {
                     "cmd": "ask.open", "target": session_id,
                     "args": {"title": "For the session", "buttons": [{"id": "ok", "label": "Session OK"}],
@@ -2220,6 +2220,9 @@ def verify_control_ask(env):
                     assert owner == f"owner={session_id}/{window_id}/", (
                         f"answering the session's ask did not give the overlay the keyboard: {owner!r}")
                 overlay("close")
+                owner = keyboard_owner(os.path.join(env["AGTERM_STATE_DIR"], "session-ask-closed"), process.pid)
+                assert owner == f"owner={session_id}/{window_id}/right", (
+                    f"closing the {kind} opened under an ask did not return the keyboard to the right pane: {owner!r}")
 
             for kind, opening in (("program", ["sh"]), ("page", ["--html", page])):
                 waiting = raw_control_json(env, {
@@ -7092,6 +7095,13 @@ def verify_chrome_focus_buttons(env):
                 f"closing the dashboard did not return the keyboard to the {kind} overlay (marker read {owner!r})")
             session = next(item for item in ctx.sessions() if item["id"] == ctx.session_id)
             assert session.get("splitFocused"), f"the {kind} overlay marked the left pane as focused"
+            control_json(env, "session", "overlay", "hide", "--target", ctx.session_id, "--json")
+            added = control_json(env, "session", "new", "--no-select", "--json")["result"]["id"]
+            owner = ctx.owner_after(f"{kind}-overlay-hidden")
+            assert owner == ctx.split_owner, (
+                f"a refresh took the keyboard from the right pane under a hidden {kind} overlay (marker read {owner!r})")
+            control_json(env, "session", "close", "--target", added, "--json")
+            control_json(env, "session", "overlay", "show", "--target", ctx.session_id, "--json")
             control_json(env, "session", "overlay", "close", "--target", ctx.session_id, "--json")
             owner = ctx.owner_after(f"{kind}-overlay-close")
             assert owner == ctx.split_owner, (

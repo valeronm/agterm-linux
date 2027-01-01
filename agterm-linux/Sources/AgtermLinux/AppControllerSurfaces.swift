@@ -118,7 +118,7 @@ extension AppController {
             "scratch".withCString { _ = gtk_stack_add_named(stack, W(sc.rootWidget), $0) }
         }
         if !s.fullOverlayVisible {
-            (s.scratchActive ? "scratch" : "main").withCString { gtk_stack_set_visible_child_name(stack, $0) }
+            showTopPage(of: s)
         } else if gtk_widget_get_mapped(W(stack)) != 0 {
             // Showing the page starts its shells too, but takes the keyboard from the overlay, and a background reconcile
             // never returns it.
@@ -126,6 +126,22 @@ extension AppController {
         }
     }
 
+    /// GtkStack moves a focus it holds into the new page, and the pane GTK picks there is not the user's choice.
+    func showPage(_ page: String, of session: Session) {
+        guard let stack = sessionStacks[session.id] else { return }
+        let splitFocused = session.splitFocused
+        gtk_stack_set_visible_child_name(stack, page)
+        guard session.splitFocused != splitFocused else { return }
+        store.setPaneFocus(splitFocused, forSession: session.id)
+        focusActiveSurface()
+    }
+
+    func showTopPage(of session: Session) {
+        showPage(session.fullOverlayVisible ? (session.htmlOverlayActive ? "html" : "overlay")
+            : session.scratchActive ? "scratch" : "main", of: session)
+    }
+
+    /// Create/show/hide the ephemeral overlay terminal (runs `overlayCommand` over the session).
     private func syncOverlay(_ s: Session, allowFocus: Bool) {
         guard let stack = sessionStacks[s.id] else { return }
         if s.hudActive, let frame = floatingOverlayFrames[s.id],
@@ -216,7 +232,7 @@ extension AppController {
                     updateFloatingOverlayFrame(s, frame: frame, overlay: overlay, fallbackPercent: percent)
                 }
             } else {
-                "overlay".withCString { gtk_stack_set_visible_child_name(stack, $0) }
+                showTopPage(of: s)
             }
             if takesKeyboard { overlaySurfaces[s.id]?.grabFocus(supersedingPopoverCapture: true) }
         } else if let ov = overlaySurfaces[s.id], s.overlaySurface == nil {
@@ -224,7 +240,7 @@ extension AppController {
                 removeFloatingOverlayFrame(frame)
                 floatingOverlayFrames[s.id] = nil
             } else {
-                (s.scratchActive ? "scratch" : "main").withCString { gtk_stack_set_visible_child_name(stack, $0) }
+                showTopPage(of: s)
                 gtk_stack_remove(stack, W(ov.rootWidget))
             }
             overlaySurfaces[s.id] = nil
@@ -638,29 +654,16 @@ extension AppController {
         sessionStacks[id] = nil
     }
 
-    /// Dashboard mirrors the primary/split panes, so expose each member's `main` page beneath its
-    /// opaque host even when scratch or a full overlay was previously on top.
+    /// Dashboard mirrors each member's primary and split panes, which live on its `main` page.
     func showDashboardSourcePages() {
         for id in Set(dashboard.members.map(\.session)) {
-            guard let stack = sessionStacks[id] else { continue }
-            "main".withCString { gtk_stack_set_visible_child_name(stack, $0) }
+            guard let session = store.session(withID: id) else { continue }
+            showPage("main", of: session)
         }
     }
 
-    /// Restore the page that owns each session after Dashboard stops mirroring its main panes.
     func restoreSessionTopPages() {
-        for session in store.workspaces.flatMap(\.sessions) {
-            guard let stack = sessionStacks[session.id] else { continue }
-            let page: String
-            if session.fullOverlayVisible {
-                page = session.htmlOverlayActive ? "html" : "overlay"
-            } else if session.scratchActive {
-                page = "scratch"
-            } else {
-                page = "main"
-            }
-            page.withCString { gtk_stack_set_visible_child_name(stack, $0) }
-        }
+        for session in store.workspaces.flatMap(\.sessions) { showTopPage(of: session) }
     }
 
     /// Push every deck page to the presentation the current selection implies, then focus the active pane.
