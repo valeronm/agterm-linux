@@ -710,7 +710,7 @@ extension AppController {
         }
         updateToggleIcons()
         syncAskSurfaces()
-        if focus, !focusedAsk, askOverCover, let active { askToRefocus(in: active)?.returnFocus() }
+        if focus, !focusedAsk, askOverCover, let active { _ = focusAsk(in: active) }
     }
 
     /// A pane ends on its own schedule (shell exit, lost daemon or remote), never as the user's action in this
@@ -747,10 +747,7 @@ extension AppController {
             return
         }
         guard !dashboard.isOpen, let session = store.activeSession else { return }
-        if let ask = askToRefocus(in: session), gtk_widget_get_visible(W(ask.root)) != 0 {
-            if !ask.hasKeyboard { ask.returnFocus() }
-            return
-        }
+        if focusAsk(in: session) { return }
         if let page = session.topmostHtmlOverlay,
            let view = LinuxHtmlOverlayRegistry.shared.existing(page.id) {
             gtk_widget_grab_focus(W(view.webView))

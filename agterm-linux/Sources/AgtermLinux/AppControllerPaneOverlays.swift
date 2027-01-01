@@ -24,8 +24,8 @@ extension AppController {
             setPaneOverlayCoverage(session, pane: pane, covered: session.paneOverlayVisible(pane))
         }
         updatePaneDim(session)
-        if allowFocus, session.id == store.selectedSessionID,
-           let pane = session.focusedOverlayPane {
+        // A pane's ask yields to the pane's overlay on every sync.
+        if allowFocus, coverTakesKeyboard(in: session, opening: true), let pane = session.focusedOverlayPane {
             if let html = session.paneOverlay(pane)?.html,
                let page = LinuxHtmlOverlayRegistry.shared.existing(html.id) {
                 gtk_widget_grab_focus(W(page.webView))

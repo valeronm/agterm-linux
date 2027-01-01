@@ -642,7 +642,7 @@ final class GhosttySurface: PaneRoleMutableSurface {
         // popover took the keyboard. Implicit repair grabs (window reactivation and popover dismissal)
         // deliberately keep the capture so the entry can be restored after GTK moves focus transiently.
         let mapped = gtk_widget_get_mapped(W(glArea)) != 0
-        let accepted = gtk_widget_grab_focus(W(glArea)) != 0
+        let accepted = controller?.focusSessionAsk(over: self) == true || gtk_widget_grab_focus(W(glArea)) != 0
         if mapped, accepted, supersedingPopoverCapture {
             controller?.invalidatePopoverSearchEntryCapture()
         }

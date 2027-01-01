@@ -2185,6 +2185,55 @@ def verify_control_ask(env):
                 assert answer["result"]["ask"]["result"] == "pending", f"typing into an overlay {how} answered the ask"
                 assert owner == f"owner={session_id}/{window_id}/", f"an overlay {how} lost the keyboard: {owner!r}"
 
+            def ask_focused(label):
+                button = named(app, label, role="button")
+                return button and button.get_state_set().contains(Atspi.StateType.FOCUSED)
+
+            page = os.path.join(env["AGTERM_STATE_DIR"], "under-ask.html")
+            with open(page, "w", encoding="utf-8") as handle:
+                handle.write("<body>Under the ask")
+            for kind, opening in (("program", ["sh", "--size-percent", "90"]), ("page", ["--html", page])):
+                waiting = raw_control_json(env, {
+                    "cmd": "ask.open", "target": session_id,
+                    "args": {"title": "For the session", "buttons": [{"id": "ok", "label": "Session OK"}],
+                             "defaultButton": "ok", "window": window_id},
+                })
+                assert waiting["ok"], waiting
+                wait_for(lambda: ask_focused("Session OK"), "the session's ask did not take the keyboard")
+                overlay("open", *opening)
+                assert ask_focused("Session OK"), f"a {kind} opened under the session's ask took the keyboard"
+                control_json(env, "session", "focus", "right", "--target", session_id, "--json")
+                assert ask_focused("Session OK"), f"session focus over a {kind} took the keyboard from the session's ask"
+                if kind == "program":
+                    control_json(env, "quick", "show", "--json")
+                    wait_for(lambda: not ask_focused("Session OK"), "the quick terminal did not take the keyboard")
+                    control_json(env, "session", "focus", "right", "--target", session_id, "--json")
+                    assert not ask_focused("Session OK"), "the session's ask took the keyboard from the quick terminal"
+                    control_json(env, "quick", "hide", "--json")
+                reactivate_active_x11_window()
+                press_return(process.pid)
+                wait_for(lambda: raw_control_json(env, {"cmd": "ask.result", "target": waiting["result"]["id"]})
+                         ["result"]["ask"]["result"] == "answered",
+                         f"Return did not answer the session's ask over a {kind}")
+                if kind == "program":
+                    owner = keyboard_owner(os.path.join(env["AGTERM_STATE_DIR"], "session-ask-answered"), process.pid)
+                    assert owner == f"owner={session_id}/{window_id}/", (
+                        f"answering the session's ask did not give the overlay the keyboard: {owner!r}")
+                overlay("close")
+
+            for kind, opening in (("program", ["sh"]), ("page", ["--html", page])):
+                waiting = raw_control_json(env, {
+                    "cmd": "ask.open", "target": session_id,
+                    "args": {"title": "For the session", "buttons": [{"id": "ok", "label": "Session OK"}],
+                             "defaultButton": "ok", "window": window_id},
+                })
+                assert waiting["ok"], waiting
+                wait_for(lambda: ask_focused("Session OK"), "the session's ask did not take the keyboard")
+                overlay("open", *opening, "--pane", "right")
+                assert ask_focused("Session OK"), f"a {kind} opened over one pane took the keyboard from the session's ask"
+                assert raw_control_json(env, {"cmd": "ask.cancel", "target": waiting["result"]["id"]})["ok"]
+                overlay("close", "--pane", "right")
+
             for pane, beside in (("right", 0.1), ("left", 0.9)):
                 control_json(env, "session", "focus", pane, "--target", session_id, "--json")
                 overlay("open", "sh", "--size-percent", "90")
@@ -2205,13 +2254,9 @@ def verify_control_ask(env):
                 })
                 assert covered["ok"], covered
 
-                def ask_focused():
-                    button = named(app, "Over OK", role="button")
-                    return button and button.get_state_set().contains(Atspi.StateType.FOCUSED)
-
-                wait_for(ask_focused, f"the {pane} pane's ask did not take the keyboard")
+                wait_for(lambda: ask_focused("Over OK"), f"the {pane} pane's ask did not take the keyboard")
                 reactivate_active_x11_window()
-                wait_for(ask_focused, f"the {pane} pane's ask had the keyboard last and did not get it back")
+                wait_for(lambda: ask_focused("Over OK"), f"the {pane} pane's ask had the keyboard last and did not get it back")
                 mouse_click(lambda: frame, process.pid, button="left", x_fraction=beside)
                 assert_overlay_kept_keyboard(covered, f"clicked beside the {pane} pane's ask")
                 overlay("close")
@@ -3757,7 +3802,7 @@ def verify_remote_presentation(env):
 
         control_json(origin_env, "session", "focus", "left", "--target", origin_id, "--json")
         focus_origin()
-        for pane, over_program in (("left", False), ("left", True)):
+        for pane, over_program in (("left", False), (None, True), ("left", True)):
             case = f"ask for {pane or 'the session'}" + (" over a program" if over_program else "")
             if over_program:
                 control_json(origin_env, "session", "overlay", "open", "sh", "--target", origin_id, "--json")

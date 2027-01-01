@@ -15,7 +15,7 @@ final class LinuxAskSurface {
     var buttons: [OpaquePointer]
     var form: LinuxAskFormWidgets?
     var navigation: AskNavigation
-    /// Whether the ask had the keyboard after the session overlay on screen did. Cleared while none is on
+    /// Whether a pane's ask had the keyboard after the session overlay on screen did. Cleared while none is on
     /// screen, so an overlay that is opened or shown again takes the keyboard.
     var hadKeyboardLast = false
 
@@ -260,13 +260,31 @@ extension AppController {
             && !pickController.modalPending && paletteWindow == nil
     }
 
-    /// Over a session overlay the keyboard returns to the ask only when the ask had it after the overlay did, or
+    /// Over a session overlay the keyboard returns to a pane's ask only when the ask had it after the overlay did, or
     /// a Return meant for the overlay would answer an ask the user was not in.
     func askToRefocus(in session: Session) -> LinuxAskSurface? {
         guard let ask = terminalAskSurfaces[session.id], terminalAskDrawnHere(session)?.id == ask.askID,
               terminalAskIsShown(for: session) else { return nil }
-        if session.coverOverlayVisible { return ask.hadKeyboardLast ? ask : nil }
+        if session.coverOverlayVisible, !askOutranksCover(session) { return ask.hadKeyboardLast ? ask : nil }
         return askIsForFocusedPane(session) ? ask : nil
+    }
+
+    /// A whole session's ask shades a session overlay and blocks the mouse from it, so it keeps the keyboard too.
+    private func askOutranksCover(_ session: Session) -> Bool {
+        session.askTargetPane == nil
+    }
+
+    func focusAsk(in session: Session) -> Bool {
+        guard let ask = askToRefocus(in: session), gtk_widget_get_visible(W(ask.root)) != 0 else { return false }
+        let searching = searchSessionID == session.id && searchEntryHoldsKeyboard()
+        if !ask.hasKeyboard, !quickVisible, !searching, !renameEntryHoldsKeyboard() { ask.returnFocus() }
+        return true
+    }
+
+    func focusSessionAsk(over surface: GhosttySurface) -> Bool {
+        guard let session = store.session(withID: surface.sessionID), session.coverOverlayVisible,
+              askOutranksCover(session) else { return false }
+        return focusAsk(in: session)
     }
 
     private func askIsForFocusedPane(_ session: Session) -> Bool {
@@ -274,7 +292,8 @@ extension AppController {
     }
 
     func coverTakesKeyboard(in session: Session, opening: Bool) -> Bool {
-        session.id == store.selectedSessionID && (opening || askToRefocus(in: session) == nil)
+        session.id == store.selectedSessionID
+            && ((opening && !askOutranksCover(session)) || askToRefocus(in: session) == nil)
     }
 
     func keyboardMoved(besideAsk root: OpaquePointer) {
