@@ -110,17 +110,19 @@ extension AppController {
             gtk_stack_remove(stack, W(previous.rootWidget))
             scratchSurfaces[s.id] = nil
         }
-        if s.scratchActive {
-            if scratchSurfaces[s.id] == nil {
-                let sc = makeScratchSurface(s)
-                LinuxPaneCard.install(on: sc.rootWidget)
-                s.scratchSurface = sc
-                scratchSurfaces[s.id] = sc
-                "scratch".withCString { _ = gtk_stack_add_named(stack, W(sc.rootWidget), $0) }
-            }
-            "scratch".withCString { gtk_stack_set_visible_child_name(stack, $0) }
-        } else {
-            "main".withCString { gtk_stack_set_visible_child_name(stack, $0) }
+        if s.scratchActive, scratchSurfaces[s.id] == nil {
+            let sc = makeScratchSurface(s)
+            LinuxPaneCard.install(on: sc.rootWidget)
+            s.scratchSurface = sc
+            scratchSurfaces[s.id] = sc
+            "scratch".withCString { _ = gtk_stack_add_named(stack, W(sc.rootWidget), $0) }
+        }
+        if !s.fullOverlayVisible {
+            (s.scratchActive ? "scratch" : "main").withCString { gtk_stack_set_visible_child_name(stack, $0) }
+        } else if gtk_widget_get_mapped(W(stack)) != 0 {
+            // Showing the page starts its shells too, but takes the keyboard from the overlay, and a background reconcile
+            // never returns it.
+            if s.scratchActive { scratchSurfaces[s.id]?.realizeWidgetIfNeeded() } else { realizePanes(s.id) }
         }
     }
 

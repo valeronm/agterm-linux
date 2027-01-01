@@ -182,16 +182,16 @@ extension AppController {
             }
         }
         for (id, surface) in terminalAskSurfaces {
-            guard store.session(withID: id)?.askPending?.id == surface.askID else {
+            guard store.session(withID: id).flatMap(terminalAskDrawnHere)?.id == surface.askID else {
                 removeTerminalAskSurface(id)
                 continue
             }
         }
         for session in store.workspaces.flatMap(\.sessions) {
-            guard let ask = session.askPending, ask.style == .terminal,
-                  !session.askPresentedRemotely else { continue }
+            guard let ask = terminalAskDrawnHere(session) else { continue }
             let visible = terminalAskIsShown(for: session)
             let newlyCreated = terminalAskSurfaces[session.id] == nil
+            let cameBack = askSentAway.removeValue(forKey: session.id) == ask.id
             let host = askHost(for: session)
             let focusWasInRegion = host.map(containsFocus) == true && !searchEntryHoldsKeyboard()
             if terminalAskSurfaces[session.id] == nil {
@@ -219,7 +219,7 @@ extension AppController {
             gtk_widget_set_visible(W(surface.root), visible ? 1 : 0)
             raiseAboveFrames(surface)
             let takesKeyboard = !session.coverOverlayVisible
-                || (newlyCreated ? askIsForFocusedPane(session) : askToRefocus(in: session) === surface)
+                || (newlyCreated && !cameBack ? askIsForFocusedPane(session) : askToRefocus(in: session) === surface)
             if visible, !wasVisible, takesKeyboard, focusWasInRegion, gtk_window_is_active(WIN(windowPointer)) != 0 {
                 if newlyCreated { surface.grabFocus() } else { surface.returnFocus() }
             } else if let carried {
@@ -249,6 +249,11 @@ extension AppController {
         }
     }
 
+    private func terminalAskDrawnHere(_ session: Session) -> PendingAsk? {
+        guard let ask = session.askPending, ask.style == .terminal, !session.askPresentedRemotely else { return nil }
+        return ask
+    }
+
     private func terminalAskIsShown(for session: Session) -> Bool {
         store.selectedSessionID == session.id && terminalZoom.target == nil
             && !dashboard.isOpen && session.askCoversAnyPane
@@ -258,7 +263,7 @@ extension AppController {
     /// Over a session overlay the keyboard returns to the ask only when the ask had it after the overlay did, or
     /// a Return meant for the overlay would answer an ask the user was not in.
     func askToRefocus(in session: Session) -> LinuxAskSurface? {
-        guard let ask = terminalAskSurfaces[session.id], session.askPending?.id == ask.askID,
+        guard let ask = terminalAskSurfaces[session.id], terminalAskDrawnHere(session)?.id == ask.askID,
               terminalAskIsShown(for: session) else { return nil }
         if session.coverOverlayVisible { return ask.hadKeyboardLast ? ask : nil }
         return askIsForFocusedPane(session) ? ask : nil
@@ -286,6 +291,9 @@ extension AppController {
 
     func removeTerminalAskSurface(_ id: UUID, refocus: Bool = true) {
         guard let surface = terminalAskSurfaces.removeValue(forKey: id) else { return }
+        if let session = store.session(withID: id), session.askPresentedRemotely, session.askPending?.id == surface.askID {
+            askSentAway[id] = surface.askID
+        }
         let hadKeyboard = surface.hasKeyboard
         if let parent = gtk_widget_get_parent(W(surface.root)) {
             gtk_overlay_remove_overlay(OpaquePointer(parent), W(surface.root))

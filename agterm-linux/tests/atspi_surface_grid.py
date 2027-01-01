@@ -214,6 +214,16 @@ def verify_background_overlay_grid(env):
         assert_off_screen(dashboard_id, "the dashboard-realized session")
         assert_near_reference_grid(reference, settled_dashboard,
                                    "a session realized by a DASHBOARD open, before any select")
+
+        target = ("--target", reference_id, "--window", window_id)
+        control_json(env, "session", "overlay", "open", "sh", *target, "--json")
+        for slot, opening in (("right", ("split", "on")), ("scratch", ("scratch", "on"))):
+            control_json(env, "session", *opening, *target, "--json")
+            shell = os.path.join(state, f"started-under-overlay-{slot}")
+            control_json(env, "session", "type", f": > {shell}\n", "--pane", slot, *target, "--json")
+            wait_for(lambda: os.path.exists(shell), f"the {slot} shell did not start under a full overlay")
+        control_json(env, "session", "overlay", "close", *target, "--json")
+
         # The floating leg's bounds are DERIVED from these pairs, so keep them in the log.
         def show(grid):
             return f"{grid[0]}x{grid[1]}"

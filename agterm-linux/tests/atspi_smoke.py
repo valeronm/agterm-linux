@@ -3745,6 +3745,54 @@ def verify_remote_presentation(env):
         wait_for(lambda: raw_control_json(origin_env, {"cmd": "ask.result", "target": local_ask["result"]["id"]})
                  .get("result", {}).get("ask", {}).get("result") == "answered",
                  "origin did not answer its local ask")
+
+        def session_lead(environment, identity, role):
+            took = raw_control_json(environment, {"cmd": "session.lead", "target": identity, "args": {"pane": "left"}})
+            assert took["ok"], took
+            wait_for(lambda: origin_lead() == role, f"the origin's left pane did not become a {role}")
+
+        def moving_button(app, focused=False):
+            button = named(app, "Moving OK", role="button")
+            return button if button and (not focused or button.get_state_set().contains(Atspi.StateType.FOCUSED)) else None
+
+        control_json(origin_env, "session", "focus", "left", "--target", origin_id, "--json")
+        focus_origin()
+        for pane, over_program in (("left", False), ("left", True)):
+            case = f"ask for {pane or 'the session'}" + (" over a program" if over_program else "")
+            if over_program:
+                control_json(origin_env, "session", "overlay", "open", "sh", "--target", origin_id, "--json")
+            moving = raw_control_json(origin_env, {
+                "cmd": "ask.open", "target": origin_id,
+                "args": {"title": "Moving ask", "buttons": [{"id": "ok", "label": "Moving OK"}],
+                         "defaultButton": "ok", **({"pane": pane} if pane else {})},
+            })
+            assert moving["ok"], moving
+            wait_for(lambda: moving_button(origin_app, focused=True), f"{case}: the origin's dialog did not take the keyboard")
+            session_lead(viewer_env, viewer_id, "follower")
+            wait_for(lambda: moving_button(viewer_app), f"{case}: the viewer did not show the dialog")
+            wait_for(lambda: not moving_button(origin_app), f"{case}: the origin kept drawing a dialog the viewer shows")
+            if over_program:
+                owner = keyboard_owner(os.path.join(origin_state, "ask-moved"), origin_process.pid)
+                assert owner and owner.startswith(f"owner={origin_id}/") and owner.endswith("/"), (
+                    f"{case}: the program did not get the keyboard from the moved dialog: {owner!r}")
+                session_lead(origin_env, origin_id, "leader")
+            else:
+                # A key on a covered pane takes its lead.
+                press_return(origin_process.pid)
+                wait_for(lambda: origin_lead() == "leader", f"{case}: the pane did not get the keyboard from the moved dialog")
+            wait_for(lambda: not moving_button(viewer_app), f"{case}: the viewer kept the returned dialog")
+            if over_program and pane:
+                wait_for(lambda: moving_button(origin_app), f"{case}: the returned dialog was not drawn")
+                assert not moving_button(origin_app, focused=True), (
+                    f"{case}: the returned dialog took the keyboard from the program")
+                mouse_click(lambda: moving_button(origin_app), origin_process.pid, button="left")
+            else:
+                wait_for(lambda: moving_button(origin_app, focused=True), f"{case}: the returned dialog did not take the keyboard")
+                press_return(origin_process.pid)
+            wait_for(lambda: raw_control_json(origin_env, {"cmd": "ask.result", "target": moving["result"]["id"]})
+                     ["result"]["ask"]["result"] == "answered", f"{case}: the returned dialog was not answered")
+            if over_program:
+                control_json(origin_env, "session", "overlay", "close", "--target", origin_id, "--json")
         reclaimed = raw_control_json(viewer_env, {"cmd": "session.lead", "target": viewer_id})
         assert reclaimed["ok"], reclaimed
         wait_for(lambda: viewer_session()["surfaces"][0].get("lead") == "leader",

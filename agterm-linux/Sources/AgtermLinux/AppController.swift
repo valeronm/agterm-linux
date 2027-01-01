@@ -78,7 +78,7 @@ final class AppController {
     var guiAskButtons: [OpaquePointer] = []
     var guiAskNavigation: AskNavigation?
     var guiAskForm: LinuxAskFormWidgets?
-    var terminalAskSurfaces: [UUID: LinuxAskSurface] = [:]
+    var terminalAskSurfaces: [UUID: LinuxAskSurface] = [:], askSentAway: [UUID: String] = [:]
     // In-terminal search bar (Ctrl+Shift+F)
     var searchBar: OpaquePointer?
     var searchEntry: OpaquePointer?
