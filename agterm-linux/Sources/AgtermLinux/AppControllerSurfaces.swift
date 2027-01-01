@@ -940,12 +940,18 @@ extension AppController {
     }
 
     func surfaceDidFocus(_ surface: GhosttySurface) {
-        guard let session = store.session(withID: surface.sessionID), session.hasSplit else { return }
-        let pane = surface.role.notificationPane(liveOverlayPane: session.paneOverlayRole(of: surface))
+        guard let session = store.session(withID: surface.sessionID) else { return }
         // A session overlay and the scratch cover both panes and are neither of them.
-        if pane == .main || pane == .split {
-            store.setPaneFocus(pane == .split, forSession: session.id)
+        switch surface.role.notificationPane(liveOverlayPane: session.paneOverlayRole(of: surface)) {
+        case .main: paneDidFocus(.left, in: session)
+        case .split: paneDidFocus(.right, in: session)
+        default: paneDidFocus(nil, in: session)
         }
+    }
+
+    func paneDidFocus(_ pane: OverlayPane?, in session: Session) {
+        guard session.hasSplit else { return }
+        if let pane { store.setPaneFocus(pane == .right, forSession: session.id) }
         updatePaneDim(session)
         // Pane focus changes the row's display name; the ordinary sync is the only writer of it.
         syncSidebar()

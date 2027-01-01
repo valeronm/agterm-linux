@@ -6763,6 +6763,9 @@ class ChromeFocus:
         return [session for workspace in self.tree()["workspaces"]
                 for session in workspace["sessions"]]
 
+    def session(self):
+        return next(item for item in self.sessions() if item["id"] == self.session_id)
+
     def workspace(self):
         return self.tree()["workspaces"][0]
 
@@ -7093,8 +7096,7 @@ def verify_chrome_focus_buttons(env):
             owner = ctx.owner_after(f"{kind}-overlay-dashboard")
             assert owner == ctx.overlay_owner, (
                 f"closing the dashboard did not return the keyboard to the {kind} overlay (marker read {owner!r})")
-            session = next(item for item in ctx.sessions() if item["id"] == ctx.session_id)
-            assert session.get("splitFocused"), f"the {kind} overlay marked the left pane as focused"
+            assert ctx.session().get("splitFocused"), f"the {kind} overlay marked the left pane as focused"
             control_json(env, "session", "overlay", "hide", "--target", ctx.session_id, "--json")
             added = control_json(env, "session", "new", "--no-select", "--json")["result"]["id"]
             owner = ctx.owner_after(f"{kind}-overlay-hidden")
@@ -7107,14 +7109,37 @@ def verify_chrome_focus_buttons(env):
             assert owner == ctx.split_owner, (
                 f"closing the {kind} overlay did not return the keyboard to the right pane (marker read {owner!r})")
 
+        control_json(env, "sidebar", "hide", "--json")
+        wait_for(lambda: not ctx.tree().get("sidebarVisible"), "the sidebar did not hide before the page click")
+        page = os.path.join(env["AGTERM_STATE_DIR"], "pane-page.html")
+        with open(page, "w", encoding="utf-8") as file:
+            file.write("<title>ready</title><script>onmousedown = () => { document.title = 'clicked' }</script>")
+        control_json(env, "session", "overlay", "open", "--html", page, "--js", "--pane", "left",
+                     "--target", ctx.session_id, "--json")
+
+        def page_title():
+            return next((item.get("title") for item in ctx.session().get("htmlOverlays", [])), None)
+
+        wait_for(lambda: page_title() == "ready", "the page over the left pane did not load")
+        assert ctx.session().get("splitFocused"), "opening a page over the left pane marked that pane as focused"
+        mouse_click(lambda: next(iter(collect(ctx.app, role="frame")), None), ctx.process.pid,
+                    button="left", x_fraction=0.25)
+        wait_for(lambda: page_title() == "clicked", "the click did not reach the page over the left pane")
+        wait_for(lambda: not ctx.session().get("splitFocused"),
+                 "clicking the page over the left pane left the right pane marked as focused")
+        control_json(env, "session", "overlay", "close", "--pane", "left", "--target", ctx.session_id, "--json")
+        owner = ctx.owner_after("pane-page-close")
+        assert owner == ctx.session_owner, (
+            f"closing the clicked page did not leave the keyboard in its pane (marker read {owner!r})")
+        control_json(env, "session", "focus", "right", "--target", ctx.session_id, "--json")
+
         control_json(env, "session", "split", "off", "--target", ctx.session_id, "--json")
         owner = ctx.owner_after("split-hidden")
         assert owner == ctx.split_owner, f"hiding the split did not leave the right pane showing (marker read {owner!r})"
         control_json(env, "session", "scratch", "on", "--target", ctx.session_id, "--json")
         owner = ctx.owner_after("split-scratch")
         assert owner == ctx.scratch_owner, f"the scratch opened without the keyboard (marker read {owner!r})"
-        session = next(item for item in ctx.sessions() if item["id"] == ctx.session_id)
-        assert session.get("splitFocused"), "the scratch marked the left pane as focused"
+        assert ctx.session().get("splitFocused"), "the scratch marked the left pane as focused"
         control_json(env, "session", "scratch", "off", "--target", ctx.session_id, "--json")
         owner = ctx.owner_after("split-scratch-close")
         assert owner == ctx.split_owner, (

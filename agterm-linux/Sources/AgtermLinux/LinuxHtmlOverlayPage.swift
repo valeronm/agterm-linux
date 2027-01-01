@@ -665,6 +665,11 @@ final class LinuxHtmlOverlayPage {
             promptSilenced = false
             store?.noteUserActivity()
         }
+        // GTK also moves the focus into a page without a press.
+        if type == GDK_BUTTON_PRESS || type == GDK_TOUCH_BEGIN,
+           let slot = store?.htmlOverlaySlot(id), let pane = slot.pane, slot.session.focusedPane != pane {
+            controller?.paneDidFocus(pane, in: slot.session)
+        }
         return 0
     }
 }
