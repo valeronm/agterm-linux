@@ -2208,7 +2208,10 @@ def verify_control_ask(env):
                 overlay("close")
                 overlay("open", "sh", "--size-percent", "90")
                 assert_overlay_kept_keyboard(covered, f"opened under the {pane} pane's ask")
-                assert raw_control_json(env, {"cmd": "ask.cancel", "target": covered["result"]["id"]})["ok"]
+                mouse_click(lambda: named(app, "Over OK", role="button"), process.pid, button="left")
+                wait_for(lambda: raw_control_json(env, {"cmd": "ask.result", "target": covered["result"]["id"]})
+                         ["result"]["ask"]["result"] == "answered",
+                         f"an overlay opened over the {pane} pane's ask covered it")
                 overlay("close")
 
         control_json(env, "session", "scratch", "on", "--target", session_id,

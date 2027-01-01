@@ -217,6 +217,7 @@ extension AppController {
                 g_object_unref(RAW(surface.root))
             }
             gtk_widget_set_visible(W(surface.root), visible ? 1 : 0)
+            raiseAboveFrames(surface)
             let returns = !session.coverOverlayVisible || askToRefocus(in: session) === surface
             if visible, newlyCreated || (!wasVisible && returns), focusWasInRegion,
                gtk_window_is_active(WIN(windowPointer)) != 0 {
@@ -230,6 +231,13 @@ extension AppController {
                 }
             }
         }
+    }
+
+    /// A framed overlay opened after the ask joins the deck above it.
+    private func raiseAboveFrames(_ ask: LinuxAskSurface) {
+        guard gtk_widget_get_visible(W(ask.root)) != 0, gtk_widget_get_parent(W(ask.root)) == W(deck),
+              gtk_widget_get_next_sibling(W(ask.root)) != nil else { return }
+        gtk_widget_insert_before(W(ask.root), W(deck), nil)
     }
 
     func askHost(for session: Session) -> OpaquePointer? {
