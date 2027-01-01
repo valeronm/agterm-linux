@@ -177,6 +177,13 @@ def verify_v0480(env, state):
             return capture().get_pixels().count(bytes(color)) > 10000
 
         wait_for(lambda: painted(64, 128, 240), 'panel page was not drawn')
+        shot = capture()
+        top, left = divmod(shot.get_pixels().index(bytes((64, 128, 240)) * 30), shot.get_rowstride())
+        for x in (left // 3 + 600, left // 3 + 20):
+            subprocess.run(['xdotool', 'mousemove', str(x), str(top + 20), 'click', '1'], check=True)
+        subprocess.run(['xdotool', 'type', 'typedafterclick'], check=True)
+        wait_for(lambda: 'typedafterclick' in request('session.text', first)['text'],
+                 'a click in the panel page took the keyboard from the terminal')
         request('theme.set', name='Catppuccin Latte')
         wait_for(lambda: painted(240, 128, 64), 'panel page was not drawn in the new theme')
         stop(process)

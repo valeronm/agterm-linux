@@ -37,8 +37,7 @@ final class LinuxSidebarPanel {
         }
         let page = LinuxHtmlOverlayRegistry.shared.page(for: panel.overlay, controller: controller, backgroundColor: nil)
         if gtk_widget_get_parent(W(page.root)) == nil {
-            gtk_widget_set_focusable(W(page.webView), 0)
-            gtk_widget_set_focus_on_click(W(page.webView), 0)
+            gtk_widget_set_can_focus(W(page.webView), 0)
             gtk_overlay_add_overlay(slot, W(page.root))
         }
         gtk_button_set_icon_name(BUTTON(toggle), panel.collapsed ? "pan-end-symbolic" : "pan-down-symbolic")
