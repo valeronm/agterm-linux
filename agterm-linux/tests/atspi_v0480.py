@@ -169,16 +169,19 @@ def verify_v0480(env, state):
         print('OK: session-finder selected the session by hidden scrollback')
         for cmd in ('session.overlay.page', 'session.reconnect', 'window.remote.reconnect'):
             assert not raw_control_json(env, {'cmd': cmd, 'target': second})['ok'], cmd
-        page.write_text('<title>Painted</title><body style="background:#f0f"></body>')
+        page.write_text('<title>Painted</title><body style="background:light-dark(#f08040,#4080f0)"></body>')
+        request('theme.set', name='Catppuccin Mocha')
         request('sidebar.panel.open', html=str(page), height=140)
 
-        def painted():
-            return capture().get_pixels().count(bytes((255, 0, 255))) > 10000
+        def painted(*color):
+            return capture().get_pixels().count(bytes(color)) > 10000
 
-        wait_for(painted, 'panel page was not drawn')
+        wait_for(lambda: painted(64, 128, 240), 'panel page was not drawn')
+        request('theme.set', name='Catppuccin Latte')
+        wait_for(lambda: painted(240, 128, 64), 'panel page was not drawn in the new theme')
         stop(process)
         process, _ = launch(env)
-        wait_for(painted, 'restored panel page was not drawn')
-        print('OK: panel page drawn after a restart')
+        wait_for(lambda: painted(240, 128, 64), 'restored panel page was not drawn')
+        print('OK: panel page drawn after a theme change and after a restart')
     finally:
         stop(process)

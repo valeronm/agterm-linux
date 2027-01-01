@@ -5,11 +5,15 @@ import agtermCore
 
 @MainActor
 extension LinuxHtmlOverlayPage {
+    fileprivate func isCurrent(reload: Int, load: Int) -> Bool {
+        !closed && overlay.reloadRevision == reload && sourceLoadRevision == load
+    }
+
     func loadReplicaContent(path: String, content: ReplicaContent) {
         guard let channel = controller?.replicaPages[id]?.channel else { return fail(OverlayHtmlError.remoteFile) }
-        let revision = overlay.reloadRevision
+        let revision = overlay.reloadRevision, load = sourceLoadRevision
         channel.fetch(path) { [weak self] result in
-            guard let self, !self.closed, self.overlay.reloadRevision == revision else { return }
+            guard let self, self.isCurrent(reload: revision, load: load) else { return }
             guard case .success(let resource) = result else { return self.fail(OverlayHtmlError.remoteFile) }
             if content == .markdown {
                 return LinuxRemoteMarkdown(page: self, channel: channel, revision: revision).load(resource, origin: path)
@@ -31,7 +35,7 @@ extension LinuxHtmlOverlayPage {
                 case .html, .markdown: loaded = .failure(.message(OverlayHtmlError.remoteFile))
                 }
                 runOnMain { MainActor.assumeIsolated {
-                    guard let self, !self.closed, self.overlay.reloadRevision == revision else { return }
+                    guard let self, self.isCurrent(reload: revision, load: load) else { return }
                     switch loaded {
                     case .failure(let failure): self.fail(failure.message)
                     case .success(let content): self.displayGenerated(content)
@@ -49,6 +53,7 @@ final class LinuxRemoteMarkdown {
     weak var page: LinuxHtmlOverlayPage?
     let channel: LinuxPageChannel
     let revision: Int
+    private let load: Int
     private var markdown = ""
     private var pending: [MarkdownPage.Image] = []
     private var embedded = MarkdownPage.Embedded()
@@ -61,6 +66,7 @@ final class LinuxRemoteMarkdown {
         self.page = page
         self.channel = channel
         self.revision = revision
+        load = page.sourceLoadRevision
         self.completion = completion
     }
 
@@ -84,7 +90,7 @@ final class LinuxRemoteMarkdown {
         }
     }
 
-    private var current: Bool { page.map { !$0.closed && $0.overlay.reloadRevision == revision } ?? false }
+    private var current: Bool { page?.isCurrent(reload: revision, load: load) ?? false }
 
     private func next() {
         guard current else { return }
@@ -124,7 +130,7 @@ final class LinuxRemoteMarkdown {
         DispatchQueue.global(qos: .userInitiated).async { [weak page] in
             let html = MarkdownPage.html(markdown: markdown, images: embedded, style: MarkdownAssets.shared.style, links: links)
             runOnMain { MainActor.assumeIsolated {
-                guard let page, !page.closed, page.overlay.reloadRevision == self.revision else { return }
+                guard let page, self.current else { return }
                 if let completion = self.completion { completion(html) } else { html.withCString { webkit_web_view_load_html(cast(page.webView), $0, nil) } }
             } }
         }

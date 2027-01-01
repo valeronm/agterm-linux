@@ -49,7 +49,7 @@ final class LinuxHtmlOverlayPage {
     private var loadFailed = false
     let imageSource = LinuxImagePageSource()
     var imageLoadError: String?
-    private var sourceLoadRevision = 0
+    private(set) var sourceLoadRevision = 0
     private var pendingExternalURL: URL?
     private var pendingDialog: OpaquePointer?
     private var promptSilenced = false
@@ -168,7 +168,12 @@ final class LinuxHtmlOverlayPage {
         guard newer.reloadRevision != appliedRevision else { return }
         controller?.replicaPages[id]?.channel?.cancelResources()
         appliedRevision = newer.reloadRevision
-        if newer.source.kind != .image, newer.reloadTarget == .current, !loadFailed, webkit_web_view_get_uri(cast(webView)) != nil {
+        if newer.reloadTarget == .current, !loadFailed { reloadShown() } else { loadOriginal() }
+    }
+
+    private func reloadShown() {
+        // A page loaded from a string has an about: address, and WebKit keeps no copy of it to reload.
+        if let uri = webkit_web_view_get_uri(cast(webView)), !String(cString: uri).hasPrefix("about:") {
             webkit_web_view_reload(cast(webView))
         } else {
             loadOriginal()
@@ -201,7 +206,7 @@ final class LinuxHtmlOverlayPage {
                                 blue: Float(rgb & 255) / 255, alpha: 1)
             webkit_web_view_set_background_color(cast(webView), &color)
             if themed, webkit_web_view_get_uri(cast(webView)) != nil {
-                if let textPage { textPage.load(fresh: false) } else { webkit_web_view_reload(cast(webView)) }
+                if let textPage { textPage.load(fresh: false) } else { reloadShown() }
             }
         }
     }
