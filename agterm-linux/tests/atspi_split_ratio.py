@@ -1,9 +1,10 @@
-"""Check actual pane proportions across cold restoration and hidden control resizing."""
+"""Check actual pane proportions across window resizes, cold restoration and hidden control resizing."""
 
 import json
 import os
+import time
 
-from atspi_smoke import launch, raw_control_json, stop, wait_for, window_list
+from atspi_smoke import launch, raw_control_json, stop, wait_for, window_list, window_sessions
 from x11_capture import capture
 
 
@@ -56,6 +57,13 @@ def verify_split_ratio_restore(env, state):
             request("session.background", identity, mode="color", color="#2050b0", pane="split")
             request("session.resize", identity, ratio=ratio)
             rendered_ratio(ratio, "initial-" + axis)
+            for step in range(80):
+                request("window.resize", window, width=700 + step * 37 % 500, height=400 + step * 53 % 400)
+                time.sleep(0.03)
+            request("window.resize", window, width=1000, height=700)
+            rendered_ratio(ratio, "resized-" + axis)
+            stored = next(row["splitRatio"] for row in window_sessions(env, window) if row["id"] == identity)
+            assert stored == ratio, f"{axis}: resizing the window moved the split from {ratio} to {stored}"
 
         def persisted():
             try:

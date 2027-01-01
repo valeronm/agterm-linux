@@ -182,7 +182,7 @@ final class AppController {
     var popoverTookKeyboardFromSearchEntry = false               // set at popup: it took the keyboard from a live search
     var pendingWorkspaceToggle: UUID?
     var cancelPendingWorkspaceToggleTimer: (@MainActor () -> Void)?
-    var lastHudGeometryDeckSize: (Int32, Int32)?
+    var settledLayout: SettledLayout?
     // Keymap dispatch state (see KeymapDispatch.swift): the parsed keymap.conf, the resolved built-in
     // chord -> action map (user override else Linux default), and the custom-command leader matcher.
     // Loaded at launch + rebuilt on reload. Internal (not private) so the KeymapDispatch extension reaches them.
@@ -229,7 +229,7 @@ final class AppController {
         gtk_widget_add_css_class(W(deck), "agterm-deck")
         gtk_widget_set_hexpand(W(deck), 1); gtk_widget_set_vexpand(W(deck), 1)
         sidebarBox = OpaquePointer(gtk_box_new(GTK_ORIENTATION_VERTICAL, 2))
-        gtk_widget_set_vexpand(W(sidebarBox), 1); installHudGeometryTracking(); installSidebarDirectoryDropTarget()
+        gtk_widget_set_vexpand(W(sidebarBox), 1); installWindowLayoutTracking(); installSidebarDirectoryDropTarget()
         // Sidebar header: regular GTK desktops keep left-side controls; Hyprland owns window actions.
         let sidebarHeader = OpaquePointer(adw_header_bar_new())
         self.sidebarHeader = sidebarHeader

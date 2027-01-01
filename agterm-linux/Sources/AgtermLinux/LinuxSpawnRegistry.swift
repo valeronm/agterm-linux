@@ -98,7 +98,7 @@ extension AppController {
         guard extent > 0 else { return false }
         if !moved {
             moved = true
-            gtk_paned_set_position(paned, Int32(panedFraction(ratio, session: id) * Double(extent)))
+            gtk_paned_set_position(paned, panedPosition(ratio, session: id, extent: extent))
             // Moving the divider alone does not lay out a page that is not shown.
             gtk_widget_queue_resize(W(paned))
         }

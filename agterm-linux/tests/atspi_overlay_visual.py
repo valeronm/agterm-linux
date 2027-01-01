@@ -45,6 +45,31 @@ def verify_overlay_visual(env, state):
             offset = y * shot.get_rowstride() + x * 3
             return tuple(shot.get_pixels()[offset:offset + 3])
 
+        def marker_size(case):
+            shot = capture(os.path.join(artifacts, f"overlay-{case}-{scale}x.png"))
+            pixels, stride = shot.get_pixels(), shot.get_rowstride()
+            runs = [pixels[start:start + stride].count(bytes((255, 0, 255))) for start in range(0, len(pixels), stride)]
+            return max(runs) / scale, sum(run > 100 for run in runs) / scale
+
+        def resize_window(width, height):
+            request("window.resize", {"width": width, "height": height}, window)
+
+            def resized():
+                outer = window_extents(collect(app, role="frame")[0])
+                return abs(outer.width - width) < 3 and abs(outer.height - height) < 3
+
+            wait_for(resized, f"window did not become {width}x{height}")
+            time.sleep(0.5)
+
+        def follows_window(case):
+            cards = {}
+            for width, height in ((1000, 700), (1300, 800), (900, 600)):
+                resize_window(width, height)
+                cards[width] = marker_size(f"{case}-{width}")[0]
+            for width in (1000, 1300):
+                assert abs(cards[width] - cards[900] - 0.7 * (width - 900)) < 3, (
+                    f"{case} did not keep its share of the window through a resize: {cards}")
+
         for kind in ("html", "program"):
             for geometry in ("percent", "points"):
                 options = {"sizePercent": 70}
@@ -81,7 +106,16 @@ def verify_overlay_visual(env, state):
                 shown = picture(case + "-shown", point)
                 assert max(abs(a - b) for a, b in zip(before, shown)) <= 2, (
                     f"{case} did not restore its pixels: {before} -> {shown}")
+                if geometry == "percent":
+                    follows_window(case)
                 request("session.overlay.close")
+        request("sidebar.panel.open", {"html": page, "height": 340})
+        for height in (860, 600, 860):
+            resize_window(1000, height)
+            panel = marker_size(f"panel-{height}")[1]
+            assert abs(panel - min(340, height * 0.4)) < 6, f"panel is {panel} px high in a window of {height}"
+        request("sidebar.panel.close")
+        resize_window(1000, 700)
         covered, other, _ = (request("session.new", {"name": name})["id"] for name in ("covered", "other", "shown"))
         request("session.overlay.open", {"command": "printf ready; exec sleep 3600", "color": "#ff00ff"}, covered)
         wait_for(lambda: "ready" in request("session.overlay.text", target=covered).get("text", ""),

@@ -13,9 +13,8 @@ extension AppController {
             let share = min(1, max(0, session.splitRatio ?? 0.5))
             let primaryAtEnd = primaryInEndSlot(session.id)
             let atEnd = pane == .left ? primaryAtEnd : !primaryAtEnd
-            let primarySize = Int32(Double(session.splitAxis == .leftRight ? width : height) * share)
             let span = session.splitAxis == .leftRight ? width : height
-            let startSize = primaryAtEnd ? span - primarySize : primarySize
+            let startSize = panedPosition(share, session: session.id, extent: span)
             if session.splitAxis == .leftRight {
                 left = atEnd ? startSize : 0
                 right = atEnd ? 0 : span - startSize

@@ -43,14 +43,19 @@ final class LinuxSidebarPanel {
         }
         gtk_button_set_icon_name(BUTTON(toggle), panel.collapsed ? "pan-end-symbolic" : "pan-down-symbolic")
         gtk_label_set_text(title, panel.overlay.current?.title ?? panel.overlay.identity)
+        fitHeight(controller)
+        gtk_widget_set_visible(W(root), 1)
+        gtk_widget_set_visible(W(slot), panel.collapsed ? 0 : 1)
+        page.setOnScreen(!panel.collapsed)
+    }
+
+    func fitHeight(_ controller: AppController) {
+        guard let panel = controller.store.sidebarPanel else { return }
         var height = gtk_widget_get_height(W(controller.windowPointer))
         // A new window has no height yet, and WebKitGTK never draws a page whose first layout is 0 px tall.
         if height == 0 { gtk_window_get_default_size(WIN(controller.windowPointer), nil, &height) }
         let limit = Int(Double(height) * SidebarPanel.maxShare)
         gtk_widget_set_size_request(W(slot), -1, Int32(min(panel.height, limit)))
-        gtk_widget_set_visible(W(root), 1)
-        gtk_widget_set_visible(W(slot), panel.collapsed ? 0 : 1)
-        page.setOnScreen(!panel.collapsed)
     }
 
     func handle(_ sender: OpaquePointer, in controller: AppController) {

@@ -407,15 +407,6 @@ struct LinuxPolicyTests {
         #expect(AppController.floatingFrameOpacity(quickVisible: false, dimmed: 0.55) == 1)
     }
 
-    @Test("HUD geometry refreshes once per positive deck allocation")
-    @MainActor
-    func hudGeometryRefreshPolicy() {
-        #expect(!AppController.hudGeometryNeedsRefresh(previous: nil, width: 0, height: 400))
-        #expect(AppController.hudGeometryNeedsRefresh(previous: nil, width: 640, height: 400))
-        #expect(!AppController.hudGeometryNeedsRefresh(previous: (640, 400), width: 640, height: 400))
-        #expect(AppController.hudGeometryNeedsRefresh(previous: (640, 400), width: 600, height: 400))
-    }
-
     @Test("HUD layout uses the stable session font before settings or defaults")
     @MainActor
     func hudFontPolicy() {

@@ -96,6 +96,14 @@ inside the controller initializer before callbacks can resolve it through the wi
 Both callback ids are WIDGET-scoped — `gtk_widget_remove_tick_callback(widget, id)`, never `g_source_remove` —
 and their owners cancel them when the associated widget or window is torn down.
 
+**Follow a widget's size** — extend `windowDidLayOut()` (`AppController+WindowLayout.swift`).
+GtkWidget has no `width` or `height` property to connect to, and a `queue_resize` made during an allocation can
+be lost when the parent finishes its own.
+The hook runs after GTK's handler in the frame clock's LAYOUT phase, which repeats while a layout is still
+requested, so what it resizes is painted in the same frame.
+GTK gives up after four repeats: work there must settle, and it runs on every layout pass, so it must be cheap
+when nothing changed.
+
 ## Rules
 
 - Do not use `DispatchQueue.main.async`, `DispatchQueue.main.asyncAfter`, `Task { @MainActor }` + `Task.sleep`,

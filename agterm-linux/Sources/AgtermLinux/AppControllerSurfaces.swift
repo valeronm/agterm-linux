@@ -239,31 +239,6 @@ extension AppController {
     static func floatingOverlayTargetable(isHud: Bool) -> Bool { !isHud }
     static func floatingOverlayFocusable(isHud: Bool) -> Bool { !isHud }
 
-    func installHudGeometryTracking() {
-        let callback = unsafeBitCast(onDeckAllocationChanged as @convention(c)
-            (OpaquePointer?, OpaquePointer?, gpointer?) -> Void, to: GCallback.self)
-        connect(deck, "notify::width", callback)
-        connect(deck, "notify::height", callback)
-    }
-
-    static func hudGeometryNeedsRefresh(
-        previous: (Int32, Int32)?, width: Int32, height: Int32
-    ) -> Bool {
-        width > 0 && height > 0 && (previous?.0 != width || previous?.1 != height)
-    }
-
-    func refreshHudGeometryForDeckAllocation() {
-        let width = gtk_widget_get_width(W(deck)), height = gtk_widget_get_height(W(deck))
-        guard Self.hudGeometryNeedsRefresh(
-            previous: lastHudGeometryDeckSize, width: width, height: height) else { return }
-        lastHudGeometryDeckSize = (width, height)
-        syncAskSurfaces()
-        for (id, paned) in sessionPanes where store.session(withID: id)?.isSplit == true {
-            scheduleSplitRatioRestore(sessionID: id, paned: paned)
-        }
-        for id in floatingOverlayFrames.keys { refreshFloatingOverlay(id) }
-    }
-
     /// The terminal deck's current allocation in logical GTK units, used when a child is realized before
     /// its first layout pass and therefore has no allocation of its own yet.
     func deckAllocationSize() -> (width: Int32, height: Int32) {
@@ -531,12 +506,12 @@ extension AppController {
               terminalZoom.target == nil, !zoomPendingRatioRestore.contains(sid),
               !splitRatioRestore.isSuppressed(sid), !splitAxisTransitions.contains(sid) else { return }
         guard let session = store.session(withID: sid) else { return }
-        let extent = session.splitAxis == .topBottom
-            ? gtk_widget_get_height(W(paned)) : gtk_widget_get_width(W(paned))
-        guard extent > 0 else { return }
-        let ratio = panedFraction(Double(gtk_paned_get_position(paned)) / Double(extent), session: sid)
+        let extent = splitExtent(session, paned: paned), position = gtk_paned_get_position(paned)
+        // At any other extent the layout moved the divider, not the user.
+        guard extent > 0, settledLayout?.sessionID == sid, settledLayout?.splitExtent == extent else { return }
+        let ratio = panedFraction(Double(position) / Double(extent), session: sid)
         guard ratio > AppStore.splitRatioMin, ratio < AppStore.splitRatioMax else { return }
-        if let cur = session.splitRatio, abs(cur - ratio) < 0.004 { return }
+        if let cur = session.splitRatio, panedPosition(cur, session: sid, extent: extent) == position { return }
         session.splitRatio = ratio
         layoutSaveDebouncer.schedule(after: 0.4) { [weak self] in self?.store.save() }
     }
@@ -620,10 +595,9 @@ extension AppController {
         }
         guard let session = store.session(withID: sessionID),
               gtk_widget_get_mapped(W(paned)) != 0 else { return 1 }
-        let extent = session.splitAxis == .topBottom
-            ? gtk_widget_get_height(W(paned)) : gtk_widget_get_width(W(paned))
+        let extent = splitExtent(session, paned: paned)
         guard extent > 0 else { return 1 }
-        gtk_paned_set_position(paned, Int32(panedFraction(ratio, session: sessionID) * Double(extent)))
+        gtk_paned_set_position(paned, panedPosition(ratio, session: sessionID, extent: extent))
         splitRatioRestore.complete(sessionID: sessionID, generation: generation)
         return 0
     }
