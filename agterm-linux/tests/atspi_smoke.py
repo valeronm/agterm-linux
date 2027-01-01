@@ -6992,6 +6992,19 @@ def verify_chrome_focus_buttons(env):
             assert owner == ctx.split_owner, (
                 f"closing the {kind} overlay did not return the keyboard to the right pane (marker read {owner!r})")
 
+        control_json(env, "session", "split", "off", "--target", ctx.session_id, "--json")
+        owner = ctx.owner_after("split-hidden")
+        assert owner == ctx.split_owner, f"hiding the split did not leave the right pane showing (marker read {owner!r})"
+        control_json(env, "session", "scratch", "on", "--target", ctx.session_id, "--json")
+        owner = ctx.owner_after("split-scratch")
+        assert owner == ctx.scratch_owner, f"the scratch opened without the keyboard (marker read {owner!r})"
+        session = next(item for item in ctx.sessions() if item["id"] == ctx.session_id)
+        assert session.get("splitFocused"), "the scratch marked the left pane as focused"
+        control_json(env, "session", "scratch", "off", "--target", ctx.session_id, "--json")
+        owner = ctx.owner_after("split-scratch-close")
+        assert owner == ctx.split_owner, (
+            f"closing the scratch did not return the keyboard to the right pane (marker read {owner!r})")
+
         print("OK: chrome buttons and surface teardown leave the keyboard on a surface the user can see")
     except AssertionError:
         describe_tree(ctx.app)
