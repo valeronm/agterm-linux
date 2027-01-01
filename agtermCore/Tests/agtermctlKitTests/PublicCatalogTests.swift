@@ -8,6 +8,7 @@ struct PublicCatalogTests {
         #expect(throws: (any Error).self) { try Agtermctl.parseAsRoot(["host-extension"]) }
         #expect(AgtermctlCommandCatalog.subcommands.count + 1
             == PublicCatalogRoot.configuration.subcommands.count)
+        _ = try PublicCatalogRoot.parseAsRoot(["server", "install", "box"])
     }
 }
 

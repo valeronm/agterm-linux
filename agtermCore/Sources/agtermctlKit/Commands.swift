@@ -102,7 +102,8 @@ public enum AgtermctlCommandCatalog {
         [Act.self, Call.self, Tree.self, Events.self, Workspace.self, Session.self, Surface.self, Dashboard.self, Window.self,
          Quick.self, Sidebar.self, Notify.self, Msg.self, Font.self, keymap, Hooks.self, Browser.self, Config.self, Theme.self,
          Pick.self, Ask.self, ReviewCommand.self, AgentQuestion.self, Question.self, Phone.self, Restore.self, Recent.self,
-         Remote.self, Zmx.self, Catalog.self, Terminfo.self, Paste.self, Insert.self, Clipboard.self, Update.self, Version.self]
+         Remote.self, Zmx.self, Catalog.self, Terminfo.self, Paste.self, Insert.self, Clipboard.self, Update.self, Version.self,
+         Server.self]
     }
 
     public static func rootConfiguration(
