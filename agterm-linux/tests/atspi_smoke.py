@@ -2189,6 +2189,15 @@ def verify_control_ask(env):
                 control_json(env, "session", "focus", pane, "--target", session_id, "--json")
                 overlay("open", "sh", "--size-percent", "90")
                 frame = wait_for(lambda: named(app, "Floating terminal overlay"), "the framed overlay did not open")
+                other = raw_control_json(env, {
+                    "cmd": "ask.open", "target": session_id,
+                    "args": {"title": "Other pane", "buttons": [{"id": "ok", "label": "Other OK"}],
+                             "defaultButton": "ok", "pane": "left" if pane == "right" else "right", "window": window_id},
+                })
+                assert other["ok"], other
+                wait_for(lambda: named(app, "Other OK", role="button"), "the other pane's ask did not show")
+                assert_overlay_kept_keyboard(other, f"from the {pane} pane when the other pane's ask arrived")
+                assert raw_control_json(env, {"cmd": "ask.cancel", "target": other["result"]["id"]})["ok"]
                 covered = raw_control_json(env, {
                     "cmd": "ask.open", "target": session_id,
                     "args": {"title": "Over the overlay", "buttons": [{"id": "ok", "label": "Over OK"}],

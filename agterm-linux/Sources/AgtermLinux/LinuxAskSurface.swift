@@ -218,9 +218,9 @@ extension AppController {
             }
             gtk_widget_set_visible(W(surface.root), visible ? 1 : 0)
             raiseAboveFrames(surface)
-            let returns = !session.coverOverlayVisible || askToRefocus(in: session) === surface
-            if visible, newlyCreated || (!wasVisible && returns), focusWasInRegion,
-               gtk_window_is_active(WIN(windowPointer)) != 0 {
+            let takesKeyboard = !session.coverOverlayVisible
+                || (newlyCreated ? askIsForFocusedPane(session) : askToRefocus(in: session) === surface)
+            if visible, !wasVisible, takesKeyboard, focusWasInRegion, gtk_window_is_active(WIN(windowPointer)) != 0 {
                 if newlyCreated { surface.grabFocus() } else { surface.returnFocus() }
             } else if let carried {
                 // GTK still reports the moved widget as focused, but moves the focus off it at the next frame.
@@ -261,7 +261,11 @@ extension AppController {
         guard let ask = terminalAskSurfaces[session.id], session.askPending?.id == ask.askID,
               terminalAskIsShown(for: session) else { return nil }
         if session.coverOverlayVisible { return ask.hadKeyboardLast ? ask : nil }
-        return session.askTargetPane == nil || session.askTargetPane == session.focusedPane ? ask : nil
+        return askIsForFocusedPane(session) ? ask : nil
+    }
+
+    private func askIsForFocusedPane(_ session: Session) -> Bool {
+        session.askTargetPane == nil || session.askTargetPane == session.focusedPane
     }
 
     func coverTakesKeyboard(in session: Session, opening: Bool) -> Bool {
