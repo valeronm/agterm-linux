@@ -173,7 +173,8 @@ final class LinuxHtmlOverlayPage {
 
     private func reloadShown() {
         // A page loaded from a string has an about: address, and WebKit keeps no copy of it to reload.
-        if let uri = webkit_web_view_get_uri(cast(webView)), !String(cString: uri).hasPrefix("about:") {
+        // `imageSource` serves a PDF's staged bytes only once.
+        if overlay.source.kind != .pdf, let uri = webkit_web_view_get_uri(cast(webView)), !String(cString: uri).hasPrefix("about:") {
             webkit_web_view_reload(cast(webView))
         } else {
             loadOriginal()

@@ -134,6 +134,9 @@ def verify_v0472(env, state):
         assert page(second).get('state') == 'loaded' and page(second).get('pdf') == str(pdf), page(second)
         from x11_capture import capture
         wait_for(lambda: capture().get_pixels().count(bytes((255, 0, 0))) > 10000, "PDF red rectangle did not render", timeout=10)
+        pdf.write_bytes(simple_pdf().replace(b'1 0 0 rg', b'1 1 0 rg'))
+        request('session.overlay.reload', second, current=True)
+        wait_for(lambda: capture().get_pixels().count(bytes((255, 255, 0))) > 10000, 'PDF reload did not read the file again', timeout=10)
         request('session.overlay.close', second)
         cursor = request("events.read")["events"]
 
