@@ -745,7 +745,7 @@ final class AppController {
         renameEntry = nil
         resumeAutoFollow()
         rebuildAfterRename()
-        sessionFocusTarget()?.grabFocus(supersedingPopoverCapture: true)
+        focusActiveSurface(); invalidatePopoverSearchEntryCapture()
     }
 
     /// A name label (session or workspace) when not renaming: a plain GtkLabel that selects on single

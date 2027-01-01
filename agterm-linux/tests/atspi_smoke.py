@@ -2174,6 +2174,43 @@ def verify_control_ask(env):
         terminal_result = raw_control_json(env, {"cmd": "ask.result", "target": ask_id})["result"]["ask"]
         assert terminal_result.get("id") == "go" and terminal_result.get("index") == 0, terminal_result
 
+        if not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+            def overlay(*arguments):
+                control_json(env, "session", "overlay", *arguments, "--target", session_id, "--json")
+
+            def assert_overlay_kept_keyboard(ask, how):
+                reactivate_active_x11_window()
+                owner = keyboard_owner(os.path.join(env["AGTERM_STATE_DIR"], "ask-over-overlay"), process.pid)
+                answer = raw_control_json(env, {"cmd": "ask.result", "target": ask["result"]["id"]})
+                assert answer["result"]["ask"]["result"] == "pending", f"typing into an overlay {how} answered the ask"
+                assert owner == f"owner={session_id}/{window_id}/", f"an overlay {how} lost the keyboard: {owner!r}"
+
+            for pane, beside in (("right", 0.1), ("left", 0.9)):
+                control_json(env, "session", "focus", pane, "--target", session_id, "--json")
+                overlay("open", "sh", "--size-percent", "90")
+                frame = wait_for(lambda: named(app, "Floating terminal overlay"), "the framed overlay did not open")
+                covered = raw_control_json(env, {
+                    "cmd": "ask.open", "target": session_id,
+                    "args": {"title": "Over the overlay", "buttons": [{"id": "ok", "label": "Over OK"}],
+                             "defaultButton": "ok", "pane": pane, "window": window_id},
+                })
+                assert covered["ok"], covered
+
+                def ask_focused():
+                    button = named(app, "Over OK", role="button")
+                    return button and button.get_state_set().contains(Atspi.StateType.FOCUSED)
+
+                wait_for(ask_focused, f"the {pane} pane's ask did not take the keyboard")
+                reactivate_active_x11_window()
+                wait_for(ask_focused, f"the {pane} pane's ask had the keyboard last and did not get it back")
+                mouse_click(lambda: frame, process.pid, button="left", x_fraction=beside)
+                assert_overlay_kept_keyboard(covered, f"clicked beside the {pane} pane's ask")
+                overlay("close")
+                overlay("open", "sh", "--size-percent", "90")
+                assert_overlay_kept_keyboard(covered, f"opened under the {pane} pane's ask")
+                assert raw_control_json(env, {"cmd": "ask.cancel", "target": covered["result"]["id"]})["ok"]
+                overlay("close")
+
         control_json(env, "session", "scratch", "on", "--target", session_id,
                      "--window", window_id, "--json")
         scratch_ask = raw_control_json(env, {
@@ -6923,6 +6960,9 @@ def verify_chrome_focus_buttons(env):
             "typing after an inline rename was committed with Enter did not reach the session terminal "
             f"— the rebuild destroyed the focused entry and left focus nowhere (marker read {owner!r})")
 
+        control_json(env, "session", "split", "on", "--target", ctx.session_id, "--json")
+        owner = ctx.owner_after("split")
+        assert owner == ctx.split_owner, f"the new right pane did not take the keyboard (marker read {owner!r})"
         for kind, size in (("framed", ["--size-percent", "60"]), ("full", [])):
             control_json(env, "session", "overlay", "open", "sh", *size, "--target", ctx.session_id, "--json")
             owner = ctx.owner_after(f"{kind}-overlay")
@@ -6945,7 +6985,12 @@ def verify_chrome_focus_buttons(env):
             owner = ctx.owner_after(f"{kind}-overlay-dashboard")
             assert owner == ctx.overlay_owner, (
                 f"closing the dashboard did not return the keyboard to the {kind} overlay (marker read {owner!r})")
+            session = next(item for item in ctx.sessions() if item["id"] == ctx.session_id)
+            assert session.get("splitFocused"), f"the {kind} overlay marked the left pane as focused"
             control_json(env, "session", "overlay", "close", "--target", ctx.session_id, "--json")
+            owner = ctx.owner_after(f"{kind}-overlay-close")
+            assert owner == ctx.split_owner, (
+                f"closing the {kind} overlay did not return the keyboard to the right pane (marker read {owner!r})")
 
         print("OK: chrome buttons and surface teardown leave the keyboard on a surface the user can see")
     except AssertionError:

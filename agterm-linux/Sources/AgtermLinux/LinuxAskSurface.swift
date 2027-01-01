@@ -3,12 +3,21 @@ import Foundation
 import agtermCore
 
 @MainActor
+func containsFocus(_ widget: OpaquePointer) -> Bool {
+    guard let root = gtk_widget_get_root(W(widget)), let focus = gtk_root_get_focus(root) else { return false }
+    return focus == W(widget) || gtk_widget_is_ancestor(focus, W(widget)) != 0
+}
+
+@MainActor
 final class LinuxAskSurface {
     let askID: String
     let root: OpaquePointer
     var buttons: [OpaquePointer]
     var form: LinuxAskFormWidgets?
     var navigation: AskNavigation
+    /// Whether the ask had the keyboard after the session overlay on screen did. Cleared while none is on
+    /// screen, so an overlay that is opened or shown again takes the keyboard.
+    var hadKeyboardLast = false
 
     init(ask: PendingAsk, root: OpaquePointer, buttons: [OpaquePointer]) {
         askID = ask.id
@@ -16,6 +25,32 @@ final class LinuxAskSurface {
         self.buttons = buttons
         navigation = AskNavigation(buttons: ask.buttons, defaultID: ask.defaultID,
                                    destructiveID: ask.destructiveID)
+    }
+
+    var hasKeyboard: Bool {
+        gtk_widget_get_visible(W(root)) != 0 && containsFocus(root)
+    }
+
+    func grabFocus() {
+        if let form, case .input = form.ask.form, let editor = form.editor {
+            _ = gtk_widget_grab_focus(W(editor))
+        } else if let form {
+            form.focusCursor()
+        } else {
+            focusSelection()
+        }
+    }
+
+    /// A grab selects an entry's whole text, which the next key would replace.
+    func returnFocus() {
+        guard let form, form.buffer == nil, let editor = form.editor else {
+            grabFocus()
+            return
+        }
+        var start: Int32 = 0, end: Int32 = 0
+        _ = gtk_editable_get_selection_bounds(editor, &start, &end)
+        grabFocus()
+        gtk_editable_select_region(editor, start, end)
     }
 
     func focusSelection() {
@@ -155,42 +190,43 @@ extension AppController {
         for session in store.workspaces.flatMap(\.sessions) {
             guard let ask = session.askPending, ask.style == .terminal,
                   !session.askPresentedRemotely else { continue }
-            let visible = store.selectedSessionID == session.id && terminalZoom.target == nil
-                && !dashboard.isOpen && (session.askPaneIdentity == nil || !session.scratchActive)
-                && (session.askPaneIdentity == nil || session.askTargetPane.map(session.rendersPane) == true)
-                && !pickController.modalPending && paletteWindow == nil
+            let visible = terminalAskIsShown(for: session)
             let newlyCreated = terminalAskSurfaces[session.id] == nil
             let host = askHost(for: session)
-            let focusWasInRegion = host.flatMap { host in
-                gtk_window_get_focus(WIN(windowPointer)).map { focus in
-                    gtk_widget_is_ancestor(focus, W(host)) != 0
-                }
-            } == true && !searchEntryHoldsKeyboard()
+            let focusWasInRegion = host.map(containsFocus) == true && !searchEntryHoldsKeyboard()
             if terminalAskSurfaces[session.id] == nil {
                 guard let host, let panel = buildAskPanel(ask) else { continue }
                 gtk_overlay_add_overlay(host, W(panel.root))
                 terminalAskSurfaces[session.id] = panel
+                _ = g_signal_connect_object(RAW(windowPointer), "notify::focus-widget", unsafeBitCast(
+                    onFocusMovedBesideAsk as @convention(c) (OpaquePointer?, OpaquePointer?, gpointer?) -> Void,
+                    to: GCallback.self), RAW(panel.root), GConnectFlags(rawValue: 0))
                 installAskKeyController(on: panel.root)
             }
             guard let surface = terminalAskSurfaces[session.id] else { continue }
+            if !session.coverOverlayVisible { surface.hadKeyboardLast = false }
             layoutTerminalAsk(surface, for: session)
             let wasVisible = !newlyCreated && gtk_widget_get_visible(W(surface.root)) != 0
+            var carried: UnsafeMutablePointer<GtkWidget>?
             if let host,
                let parent = gtk_widget_get_parent(W(surface.root)), OpaquePointer(parent) != host {
+                if surface.hasKeyboard { carried = gtk_window_get_focus(WIN(windowPointer)) }
                 g_object_ref(RAW(surface.root))
                 gtk_overlay_remove_overlay(OpaquePointer(parent), W(surface.root))
                 gtk_overlay_add_overlay(host, W(surface.root))
                 g_object_unref(RAW(surface.root))
             }
             gtk_widget_set_visible(W(surface.root), visible ? 1 : 0)
-            if visible, newlyCreated || !wasVisible, focusWasInRegion,
+            let returns = !session.coverOverlayVisible || askToRefocus(in: session) === surface
+            if visible, newlyCreated || (!wasVisible && returns), focusWasInRegion,
                gtk_window_is_active(WIN(windowPointer)) != 0 {
-                if let editor = surface.form?.editor, case .input = ask.form {
-                    _ = gtk_widget_grab_focus(W(editor))
-                } else if let form = surface.form {
-                    form.focusCursor()
+                if newlyCreated { surface.grabFocus() } else { surface.returnFocus() }
+            } else if let carried {
+                // GTK still reports the moved widget as focused, but moves the focus off it at the next frame.
+                if askToRefocus(in: session) === surface {
+                    gtk_window_set_focus(WIN(windowPointer), carried)
                 } else {
-                    surface.focusSelection()
+                    focusActiveSurface()
                 }
             }
         }
@@ -205,11 +241,45 @@ extension AppController {
         }
     }
 
-    func removeTerminalAskSurface(_ id: UUID) {
+    private func terminalAskIsShown(for session: Session) -> Bool {
+        store.selectedSessionID == session.id && terminalZoom.target == nil
+            && !dashboard.isOpen && session.askCoversAnyPane
+            && !pickController.modalPending && paletteWindow == nil
+    }
+
+    /// Over a session overlay the keyboard returns to the ask only when the ask had it after the overlay did, or
+    /// a Return meant for the overlay would answer an ask the user was not in.
+    func askToRefocus(in session: Session) -> LinuxAskSurface? {
+        guard let ask = terminalAskSurfaces[session.id], session.askPending?.id == ask.askID,
+              terminalAskIsShown(for: session) else { return nil }
+        if session.coverOverlayVisible { return ask.hadKeyboardLast ? ask : nil }
+        return session.askTargetPane == nil || session.askTargetPane == session.focusedPane ? ask : nil
+    }
+
+    func coverTakesKeyboard(in session: Session, opening: Bool) -> Bool {
+        session.id == store.selectedSessionID && (opening || askToRefocus(in: session) == nil)
+    }
+
+    func keyboardMoved(besideAsk root: OpaquePointer) {
+        guard let (id, ask) = terminalAskSurfaces.first(where: { $0.value.root == root }),
+              let session = store.session(withID: id), session.coverOverlayVisible else { return }
+        let cover = session.htmlOverlay.flatMap { LinuxHtmlOverlayRegistry.shared.existing($0.id)?.root }
+            ?? overlaySurfaces[id]?.rootWidget
+        if containsFocus(root) {
+            ask.hadKeyboardLast = true
+        } else if let cover, containsFocus(cover) {
+            ask.hadKeyboardLast = false
+        }
+    }
+
+    func removeTerminalAskSurface(_ id: UUID, refocus: Bool = true) {
         guard let surface = terminalAskSurfaces.removeValue(forKey: id) else { return }
+        let hadKeyboard = surface.hasKeyboard
         if let parent = gtk_widget_get_parent(W(surface.root)) {
             gtk_overlay_remove_overlay(OpaquePointer(parent), W(surface.root))
         }
+        // GTK would move the focus to the deck's first terminal, the left pane, under any overlay.
+        if hadKeyboard, refocus { focusActiveSurface() }
     }
 
     func answerAskButton(_ button: OpaquePointer?) {
@@ -372,6 +442,14 @@ private let onAskButton: @MainActor @convention(c) (OpaquePointer?, gpointer?) -
         controllerForWidget(button)?.answerAskButton(button)
     }
 }
+
+private let onFocusMovedBesideAsk: @MainActor @convention(c)
+    (OpaquePointer?, OpaquePointer?, gpointer?) -> Void = { window, _, root in
+        MainActor.assumeIsolated {
+            guard let root else { return }
+            controllerForWidget(window)?.keyboardMoved(besideAsk: OpaquePointer(root))
+        }
+    }
 
 private let onAskKey: @MainActor @convention(c)
     (OpaquePointer?, UInt32, UInt32, UInt32, gpointer?) -> gboolean = { keys, key, _, modifiers, _ in

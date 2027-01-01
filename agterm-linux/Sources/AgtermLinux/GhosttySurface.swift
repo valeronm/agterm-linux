@@ -928,10 +928,7 @@ private let surfaceFocusEnter: @MainActor @convention(c) (OpaquePointer?, gpoint
         guard let surface = wrap(data) else { return }
         surface.setFocus(true)
         surface.imFocus(true)
-        // Tell the controller which pane took focus so a split session's displayName/title/cwd track it.
-        let livePane = surface.controller?.store.session(withID: surface.sessionID)?.paneOverlayRole(of: surface)
-        surface.controller?.surfaceDidFocus(
-            surface.sessionID, isSplit: livePane == .right || surface.isSplitPane)
+        surface.controller?.surfaceDidFocus(surface)
     }
 }
 private let surfaceFocusLeave: @MainActor @convention(c) (OpaquePointer?, gpointer?) -> Void = { _, data in

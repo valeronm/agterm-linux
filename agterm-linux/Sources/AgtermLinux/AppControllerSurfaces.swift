@@ -124,7 +124,6 @@ extension AppController {
         }
     }
 
-    /// Create/show/hide the ephemeral overlay terminal (runs `overlayCommand` over the session).
     private func syncOverlay(_ s: Session, allowFocus: Bool) {
         guard let stack = sessionStacks[s.id] else { return }
         if s.hudActive, let frame = floatingOverlayFrames[s.id],
@@ -146,6 +145,8 @@ extension AppController {
         }
         if syncHtmlSessionOverlay(s, allowFocus: allowFocus) { return }
         if s.overlayActive {
+            let takesKeyboard = allowFocus && !s.hudActive
+                && coverTakesKeyboard(in: s, opening: overlaySurfaces[s.id] == nil)
             if overlaySurfaces[s.id] == nil, let cmd = s.overlayCommand {
                 let codePath = NSTemporaryDirectory() + "agterm-ovl-\(UUID().uuidString).code"
                 var ovlEnv = sessionEnv(for: s)
@@ -212,15 +213,10 @@ extension AppController {
                     let overlay = placeFloatingOverlayFrame(frame, for: s)
                     updateFloatingOverlayFrame(s, frame: frame, overlay: overlay, fallbackPercent: percent)
                 }
-                if allowFocus, !s.hudActive, s.id == store.selectedSessionID {
-                    overlaySurfaces[s.id]?.grabFocus(supersedingPopoverCapture: true)
-                }
             } else {
                 "overlay".withCString { gtk_stack_set_visible_child_name(stack, $0) }
-                if allowFocus, !s.hudActive, s.id == store.selectedSessionID {
-                    overlaySurfaces[s.id]?.grabFocus(supersedingPopoverCapture: true)
-                }
             }
+            if takesKeyboard { overlaySurfaces[s.id]?.grabFocus(supersedingPopoverCapture: true) }
         } else if let ov = overlaySurfaces[s.id], s.overlaySurface == nil {
             if let frame = floatingOverlayFrames[s.id] {
                 removeFloatingOverlayFrame(frame)
@@ -675,11 +671,8 @@ extension AppController {
     /// goes inactive rather than keeping whatever the last selection left behind.
     func showActive(focus: Bool = true) {
         let active = store.activeSession
-        let focusedAsk = active.flatMap { terminalAskSurfaces[$0.id] }.map { ask in
-            gtk_window_get_focus(WIN(windowPointer)).map {
-                gtk_widget_is_ancestor($0, W(ask.root)) != 0
-            } == true && gtk_widget_get_visible(W(ask.root)) != 0
-        } == true
+        let focusedAsk = active.flatMap { terminalAskSurfaces[$0.id] }?.hasKeyboard == true
+        let askOverCover = active.map { $0.coverOverlayVisible && askToRefocus(in: $0) != nil } == true
         // A zoom presents its own session's page, which need not be the selection (`surface zoom --target`).
         let presentedID = zoomedSessionID ?? active?.id
         for (id, stack) in sessionStacks {
@@ -697,7 +690,7 @@ extension AppController {
                                                           covered: dashboard.isOpen || quickVisible || terminalZoom.target != nil)
         if focus, terminalZoom.target != nil {
             focusActiveSurface()
-        } else if focus, !focusedAsk, let active {
+        } else if focus, !focusedAsk, !askOverCover, let active {
             if let page = active.topmostHtmlOverlay,
                let view = LinuxHtmlOverlayRegistry.shared.existing(page.id) {
                 gtk_widget_grab_focus(W(view.webView))
@@ -715,6 +708,7 @@ extension AppController {
         }
         updateToggleIcons()
         syncAskSurfaces()
+        if focus, !focusedAsk, askOverCover, let active { askToRefocus(in: active)?.returnFocus() }
     }
 
     /// A pane ends on its own schedule (shell exit, lost daemon or remote), never as the user's action in this
@@ -751,9 +745,8 @@ extension AppController {
             return
         }
         guard !dashboard.isOpen, let session = store.activeSession else { return }
-        if let ask = terminalAskSurfaces[session.id], gtk_widget_get_visible(W(ask.root)) != 0,
-           session.askTargetPane == nil || session.askTargetPane == session.focusedPane {
-            ask.focusSelection()
+        if let ask = askToRefocus(in: session), gtk_widget_get_visible(W(ask.root)) != 0 {
+            if !ask.hasKeyboard { ask.returnFocus() }
             return
         }
         if let page = session.topmostHtmlOverlay,
@@ -944,15 +937,17 @@ extension AppController {
         store.setFontSize(id, size)
     }
 
-    func surfaceDidFocus(_ id: UUID, isSplit: Bool) {
-        guard store.session(withID: id)?.hasSplit == true else { return }
-        store.setPaneFocus(isSplit, forSession: id)
-        if let s = store.session(withID: id) {
-            updatePaneDim(s)
-            // Pane focus changes the row's display name; the ordinary sync is the only writer of it.
-            syncSidebar()
+    func surfaceDidFocus(_ surface: GhosttySurface) {
+        guard let session = store.session(withID: surface.sessionID), session.hasSplit else { return }
+        let overlayPane = session.paneOverlayRole(of: surface)
+        // A session overlay covers both panes and is neither of them.
+        if surface.role != .overlay || overlayPane != nil {
+            store.setPaneFocus(overlayPane == .right || surface.isSplitPane, forSession: session.id)
         }
-        if id == store.selectedSessionID { updateTitle() }
+        updatePaneDim(session)
+        // Pane focus changes the row's display name; the ordinary sync is the only writer of it.
+        syncSidebar()
+        if session.id == store.selectedSessionID { updateTitle() }
     }
 
 }

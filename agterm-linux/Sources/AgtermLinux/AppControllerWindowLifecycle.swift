@@ -88,7 +88,7 @@ extension AppController {
         dismissControlPick(retainResultThroughRegistry: true, refocus: false)
         dismissGUIAsk()
         for session in store.workspaces.flatMap(\.sessions) { session.cancelPendingAsk() }
-        for id in Array(terminalAskSurfaces.keys) { removeTerminalAskSurface(id) }
+        for id in Array(terminalAskSurfaces.keys) { removeTerminalAskSurface(id, refocus: false) }
         // Not optional cleanup: a popover left parented at destroy hangs the close, and GTK emits no
         // `"closed"` then, so this call is the only notice.
         dismissContextMenu(refocus: false)

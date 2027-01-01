@@ -14,6 +14,8 @@ extension AppController {
             }
             return false
         }
+        let takesKeyboard = allowFocus && coverTakesKeyboard(
+            in: session, opening: LinuxHtmlOverlayRegistry.shared.existing(overlay.id) == nil)
         let page = LinuxHtmlOverlayRegistry.shared.page(for: overlay, controller: self,
                                                         backgroundColor: session.overlayBackgroundColor)
         if let percent = session.overlaySizePercent {
@@ -43,9 +45,7 @@ extension AppController {
             }
             "html".withCString { gtk_stack_set_visible_child_name(stack, $0) }
         }
-        if allowFocus, session.id == store.selectedSessionID {
-            gtk_widget_grab_focus(W(page.webView))
-        }
+        if takesKeyboard { gtk_widget_grab_focus(W(page.webView)) }
         return true
     }
 

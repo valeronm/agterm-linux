@@ -63,11 +63,6 @@ final class LinuxAskFormWidgets {
         update { $0.text = text }
     }
 
-    private func containsFocus(_ widget: OpaquePointer) -> Bool {
-        guard let root = gtk_widget_get_root(W(widget)), let focus = gtk_root_get_focus(root) else { return false }
-        return focus == W(widget) || gtk_widget_is_ancestor(focus, W(widget)) != 0
-    }
-
     var editorHasFocus: Bool { editor.map(containsFocus) ?? false }
     var buttonHasFocus: Bool { buttons.contains(where: containsFocus) }
 
