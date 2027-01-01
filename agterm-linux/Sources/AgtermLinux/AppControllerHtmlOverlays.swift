@@ -24,6 +24,7 @@ extension AppController {
                 updateFloatingOverlayFrame(session, frame: frame, overlay: host, fallbackPercent: percent)
             } else if let frame = OpaquePointer(gtk_frame_new(nil)) {
                 moveHtmlRoot(page.root, into: nil)
+                gtk_widget_set_layout_manager(W(frame), gtk_custom_layout_new(nil, measurePageFrame, allocatePageFrame))
                 gtk_widget_add_css_class(W(frame), "card")
                 gtk_widget_add_css_class(W(frame), "agterm-quick")
                 gtk_widget_set_overflow(W(frame), GTK_OVERFLOW_HIDDEN)
@@ -74,4 +75,17 @@ extension AppController {
         }
         if let stack { "html".withCString { _ = gtk_stack_add_named(stack, W(root), $0) } }
     }
+}
+
+/// GTK draws a centered frame at its natural size, and a loaded WebKit view's natural size is its page's.
+private let measurePageFrame: GtkCustomMeasureFunc = { frame, orientation, forSize, minimum, natural, _, _ in
+    var least: Int32 = 0
+    if let page = gtk_widget_get_first_child(frame) { gtk_widget_measure(page, orientation, forSize, &least, nil, nil, nil) }
+    minimum?.pointee = least
+    natural?.pointee = least
+}
+
+private let allocatePageFrame: GtkCustomAllocateFunc = { frame, width, height, baseline in
+    guard let page = gtk_widget_get_first_child(frame) else { return }
+    gtk_widget_allocate(page, width, height, baseline, nil)
 }

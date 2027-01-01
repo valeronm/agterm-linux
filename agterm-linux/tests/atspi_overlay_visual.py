@@ -29,9 +29,9 @@ def verify_overlay_visual(env, state):
             assert result["ok"], result
             return result.get("result", {})
 
-        def session_row():
+        def session_row(target=session):
             return next(row for workspace in window_tree(env, window)["workspaces"]
-                        for row in workspace["sessions"] if row["id"] == session)
+                        for row in workspace["sessions"] if row["id"] == target)
 
         def picture(case, point):
             time.sleep(0.3)
@@ -140,6 +140,14 @@ def verify_overlay_visual(env, state):
         shown = picture("full-size-shown", point)
         assert max(abs(a - b) for a, b in zip(before, shown)) <= 2, (
             f"a full-size overlay stayed blank once its session was selected: {before} -> {shown}")
+        request("session.overlay.open", {"html": page, "cwd": pages, "sizePercent": 30, "chromeless": True}, other)
+        wait_for(lambda: session_row(other).get("htmlOverlays", [{}])[0].get("state") == "loaded",
+                 "the hidden session's page did not load")
+        request("session.select", target=other)
+        time.sleep(0.5)
+        drawn, asked = marker_size("page-opened-hidden"), session_row(other)
+        assert all(abs(got - asked[axis]) < 4 for got, axis in zip(drawn, ("overlayWidth", "overlayHeight"))), (
+            f"a page opened in a hidden session is {drawn} px, not {asked['overlayWidth']}x{asked['overlayHeight']}")
         print(f"OK: floating HTML and program overlays hide and restore pixels at {scale}x without losing content")
     finally:
         stop(process)
