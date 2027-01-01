@@ -67,6 +67,8 @@ A remote session's snooze applies to the viewing window. The origin keeps its ow
 Use `session select --no-reveal` to leave the sidebar folded and `pick` item `search` strings for hidden search terms.
 
 `agtermctl sidebar panel open --html FILE` docks a trusted file above the sidebar footer.
+Drag the line above its header or run `sidebar panel height N` to resize it, click the header to fold it, and right-click
+the header for Reload and Close. The session list keeps at least 160 points.
 Add `--all-windows` to open it in every current window. Panel commands default to the selection in their own window.
 `agtermctl session overlay page` reads the local WebKitGTK document. Use `--text` for rendered text or `--json` for the address and title.
 After an SSH agent refusal, use Retry Connection, `session reconnect` or `window remote reconnect` to resume.

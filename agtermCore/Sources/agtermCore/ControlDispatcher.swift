@@ -23,7 +23,7 @@ public struct ControlDispatcher {
         case .sidebarDensity, .sidebarWorkspaceWeight, .keymapRunPane: return dispatchAppCommand(request)
         case .sessionSnooze: return dispatchSessionSnooze(request)
         case .sessionUnsnooze: return actions.unsnoozeSession(request.target, window: request.args?.window)
-        case .sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload, .sidebarPanelCollapse, .sidebarPanelExpand:
+        case .sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload, .sidebarPanelCollapse, .sidebarPanelExpand, .sidebarPanelHeight:
             return dispatchSidebarPanelCommand(request)
         case .sessionReconnect: return actions.reconnectSession(request.target, window: request.args?.window)
         case .windowRemoteReconnect: return dispatchDetachCommand(request)

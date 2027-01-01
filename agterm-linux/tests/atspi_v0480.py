@@ -171,7 +171,7 @@ def verify_v0480(env, state):
             assert not raw_control_json(env, {'cmd': cmd, 'target': second})['ok'], cmd
         page.write_text('<title>Painted</title><body style="background:light-dark(#f08040,#4080f0)"></body>')
         request('theme.set', name='Catppuccin Mocha')
-        request('sidebar.panel.open', html=str(page), height=140)
+        request('sidebar.panel.open', html=str(page), height=3_000_000_000)  # past Int32, which GTK sizes use
 
         def painted(*color):
             return capture().get_pixels().count(bytes(color)) > 10000

@@ -398,6 +398,7 @@ let appCSS = """
     .agterm-companion-disclosure { min-width: 0; min-height: 0; padding: 0; }
     \(LinuxSidebarPolicy.sidebarRenameCSS)
     \(LinuxPaneCard.css)
+    \(LinuxSidebarPanel.css)
     """
 
 /// Install the app-wide CSS once, at the application priority so it layers over the theme without

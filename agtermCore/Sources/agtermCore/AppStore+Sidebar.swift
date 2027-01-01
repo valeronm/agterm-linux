@@ -21,10 +21,10 @@ extension AppStore {
 }
 
 /// SidebarPanel is a window's page docked at the bottom of its sidebar: a file page that takes clicks and never the
-/// keyboard. `height` is the requested height in points; a Mac window shows `shownHeight` of it.
+/// keyboard. `height` is the requested height in points; a desktop window shows `shownHeight` of it.
 public struct SidebarPanel: Equatable, Sendable {
     public static let defaultHeight = 180
-    /// maxShare caps the panel in the iPhone app and the Linux port; a Mac window shows `shownHeight`.
+    /// maxShare caps the panel in the iPhone app.
     public static let maxShare = 0.4
     /// minListHeight is what the session list keeps of the sidebar however tall the panel asks to be.
     public static let minListHeight = 160.0
@@ -43,7 +43,7 @@ public struct SidebarPanel: Equatable, Sendable {
 }
 
 extension SidebarPanel {
-    /// shownHeight is the page height a Mac window shows: `height`, cut to `room`, what the sidebar has left after the
+    /// shownHeight is the page height a desktop window shows: `height`, cut to `room`, what the sidebar has left after the
     /// panel's header, the footer and `minListHeight` for the session list. With no room the list wins and the page gets none.
     public static func shownHeight(_ height: Double, room: Double) -> Double {
         max(0, min(height, room))
@@ -56,7 +56,7 @@ extension SidebarPanel {
         return Int(min(max(min(shown, minDragHeight), shown + rise), room))
     }
 
-    /// title is the panel header's text on the Mac, and on the phone until its own page has loaded: the page's title, or
+    /// title is the panel header's text on the desktop, and on the phone until its own page has loaded: the page's title, or
     /// its file name without one.
     public var title: String {
         if let title = overlay.current?.title, !title.isEmpty { return title }

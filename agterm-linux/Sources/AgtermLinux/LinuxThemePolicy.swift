@@ -142,7 +142,7 @@ enum ThemeColorResolver {
             toolbarview.agterm-sidebar-column > .top-bar,
             toolbarview.agterm-sidebar-column > .bottom-bar { background-color: \(p.chrome); color: \(p.text); }
             toolbarview.agterm-sidebar-column > .bottom-bar button { color: \(p.textTertiary); }
-            toolbarview.agterm-sidebar-column > .bottom-bar button:hover { color: \(p.text); background-color: \(p.hover); }
+            toolbarview.agterm-sidebar-column > .bottom-bar button:not(.agterm-sidebar-panel-header):hover { color: \(p.text); background-color: \(p.hover); }
             paned.agterm-sidebar-split > separator {
                 min-width: 1px; padding: 0 4px; background-color: transparent; background-image: none; box-shadow: none;
             }

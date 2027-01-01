@@ -224,3 +224,19 @@ func setAccessibleLabel(_ widget: OpaquePointer, _ text: String) {
     gtk_accessible_update_property_value(widget, 1, &property, &value)
     g_value_unset(&value)
 }
+
+@MainActor
+func setAccessibleState(_ widget: OpaquePointer, _ state: GtkAccessibleState, _ on: Bool) {
+    var state = state
+    var value = GValue()
+    // A flag state is boolean-or-undefined, which GTK's language-binding API represents as
+    // G_TYPE_INT (false/true/undefined), not G_TYPE_BOOLEAN — a boolean GValue trips a
+    // GLib-GObject-CRITICAL and the update is silently dropped (observed on GTK 4.22).
+    gtk_accessible_state_init_value(state, &value)
+    g_value_set_int(&value, on ? 1 : 0)
+    // GTK_ACCESSIBLE() is a C macro and GtkAccessible's instance struct is never defined
+    // (G_DECLARE_INTERFACE), so `GtkAccessible *` imports as the same bare OpaquePointer every
+    // widget is stored as.
+    gtk_accessible_update_state_value(widget, 1, &state, &value)
+    g_value_unset(&value)
+}

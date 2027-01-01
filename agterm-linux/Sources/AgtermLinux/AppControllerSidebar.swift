@@ -464,25 +464,9 @@ extension AppController {
         publishRowAccessibleSelected(row, selected: selected)
     }
 
-    /// Publish `GTK_ACCESSIBLE_STATE_SELECTED` on the ROW accessible — the a11y half of the
-    /// selection contract (see `setSidebarSelectionStyle` for the contract itself). The state goes
-    /// and CSS class both go on the row; its child is presentation only. Verified over AT-SPI on
-    /// GTK 4.22: the row's `STATE_SELECTED` follows this
-    /// call (present on the selected row, absent after deselection).
+    /// The row's child is presentation only.
     private func publishRowAccessibleSelected(_ row: OpaquePointer, selected: Bool) {
-        var state = GTK_ACCESSIBLE_STATE_SELECTED
-        var value = GValue()
-        // `gtk_accessible_state_init_value` types the GValue for the state: SELECTED is
-        // boolean-or-undefined, which GTK's language-binding API represents as G_TYPE_INT
-        // (false/true/undefined), not G_TYPE_BOOLEAN — a boolean GValue trips a
-        // GLib-GObject-CRITICAL and the update is silently dropped (observed on GTK 4.22).
-        gtk_accessible_state_init_value(state, &value)
-        g_value_set_int(&value, selected ? 1 : 0)
-        // The row passes as-is: GTK_ACCESSIBLE() is a C macro, and GtkAccessible's instance
-        // struct is never defined (G_DECLARE_INTERFACE), so `GtkAccessible *` imports as the
-        // same bare OpaquePointer every widget is stored as.
-        gtk_accessible_update_state_value(row, 1, &state, &value)
-        g_value_unset(&value)
+        setAccessibleState(row, GTK_ACCESSIBLE_STATE_SELECTED, selected)
     }
 
     /// `refocusOnDismiss: false` only from the sidebar sync, whose tail repair takes over.

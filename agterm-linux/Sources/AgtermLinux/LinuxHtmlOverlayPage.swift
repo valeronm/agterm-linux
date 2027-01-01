@@ -50,6 +50,7 @@ final class LinuxHtmlOverlayPage {
     let imageSource = LinuxImagePageSource()
     var imageLoadError: String?
     private(set) var sourceLoadRevision = 0
+    private var isSidebarPanel: Bool { store?.sidebarPanel?.overlay.id == id }
     private var pendingExternalURL: URL?
     private var pendingDialog: OpaquePointer?
     private var promptSilenced = false
@@ -204,7 +205,7 @@ final class LinuxHtmlOverlayPage {
         if themed || overlay.source.kind == .image {
             let rgb = UInt32(newer.background.dropFirst(), radix: 16) ?? 0x282c34
             var color = GdkRGBA(red: Float((rgb >> 16) & 255) / 255, green: Float((rgb >> 8) & 255) / 255,
-                                blue: Float(rgb & 255) / 255, alpha: 1)
+                                blue: Float(rgb & 255) / 255, alpha: isSidebarPanel ? 0 : 1)
             webkit_web_view_set_background_color(cast(webView), &color)
             if themed, webkit_web_view_get_uri(cast(webView)) != nil {
                 if let textPage { textPage.load(fresh: false) } else { reloadShown() }
@@ -362,7 +363,8 @@ final class LinuxHtmlOverlayPage {
     }
 
     private func refreshToolbar() {
-        if let strip { gtk_widget_set_visible(W(strip), overlay.chromeless || store?.sidebarPanel?.overlay.id == id ? 0 : 1) }
+        if let strip { gtk_widget_set_visible(W(strip), overlay.chromeless || isSidebarPanel ? 0 : 1) }
+        if isSidebarPanel, let panel = store?.sidebarPanel { controller?.sidebarRuntime.panel.showTitle(panel) }
         if let slot = store?.htmlOverlaySlot(id) {
             if let current = slot.pane.flatMap({ slot.session.paneOverlay($0)?.html }) ?? slot.session.htmlOverlay {
                 overlay = current

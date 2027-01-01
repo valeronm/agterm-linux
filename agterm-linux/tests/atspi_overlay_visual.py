@@ -110,10 +110,20 @@ def verify_overlay_visual(env, state):
                     follows_window(case)
                 request("session.overlay.close")
         request("sidebar.panel.open", {"html": page, "height": 340})
-        for height in (860, 600, 860):
+        pages_drawn = {}
+        for height in (860, 600, 500):
             resize_window(1000, height)
-            panel = marker_size(f"panel-{height}")[1]
-            assert abs(panel - min(340, height * 0.4)) < 6, f"panel is {panel} px high in a window of {height}"
+            pages_drawn[height] = marker_size(f"panel-{height}")[1]
+        listed = sidebar_column(app).height
+        assert abs(pages_drawn[860] - 340) < 10 and abs(pages_drawn[600] - pages_drawn[500] - 100) < 3 and abs(listed - 160) < 3, (
+            f"the page is {pages_drawn} px high and leaves the session list {listed}")
+        request("window.zoom", target=window)
+        request("sidebar.panel.height", {"height": 500})
+        wait_for(lambda: marker_size("panel-maximized")[1] > 450, "the height command did not resize the page")
+        request("window.zoom", target=window)
+        wait_for(lambda: window_extents(collect(app, role="frame")[0]).height < 700, "the window stayed maximized")
+        restored = window_extents(collect(app, role="frame")[0]).height
+        assert abs(restored - 500) < 3, f"the panel made a 500 px window come back {restored} px high"
         request("sidebar.panel.close")
         resize_window(1000, 700)
         covered, other, _ = (request("session.new", {"name": name})["id"] for name in ("covered", "other", "shown"))

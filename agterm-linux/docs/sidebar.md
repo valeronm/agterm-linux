@@ -5,7 +5,7 @@ Nothing auto-loads this document — read it before editing `AppController.swift
 `AppControllerSidebar.swift` (`makeSessionNameWidget`, `makeRow`, `makeSection`),
 `AppControllerSidebarSync.swift`, `SidebarSnapshot.swift`, `SidebarRevealState.swift`,
 `SidebarScrollRetryCoordinator.swift`, `SidebarRuntime.swift`, `LinuxSidebarPolicy.swift`,
-`LinuxStatusGlyph.swift` (`makeStatusGlyphLabel`), `LinuxBlinkPolicy.swift`,
+`LinuxSidebarPanel.swift`, `LinuxStatusGlyph.swift` (`makeStatusGlyphLabel`), `LinuxBlinkPolicy.swift`,
 `BlinkPhaseCoordinator.swift`, `LinuxThemePolicy.swift` (`windowThemeCSS`), the connection effect in
 `AppController+RemoteEffects.swift`, or the sidebar scenarios in
 `agterm-linux/tests/atspi_smoke.py`.
@@ -38,6 +38,17 @@ continue reporting progress.
 Setting `progress-style = false` in `ghostty.conf` and reloading clears all reports and
 rejects new ones, including progress writes over the socket.
 A command held at its exit prompt no longer accepts progress writes.
+
+## Sidebar panel
+
+The panel follows the Mac's `SidebarPanelView`, and both take its height from `SidebarPanel.shownHeight`.
+The page's slot asks for that height as a natural height with a minimum of zero.
+A minimum would raise the window's own: a panel opened in a maximized window would then make the window come back
+taller than it was.
+The web view cannot take focus at all: without `can-focus` off, WebKit's own click handler takes the keyboard.
+The card shows through the page because the web view's background is clear.
+The header and the line sit in an `AdwToolbarView` bar, which drags and maximizes the window wherever a press is not
+claimed, so their gestures claim it.
 
 ## Incremental reconcile
 
