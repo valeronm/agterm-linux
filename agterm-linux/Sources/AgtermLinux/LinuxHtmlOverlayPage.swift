@@ -652,6 +652,9 @@ final class LinuxHtmlOverlayPage {
             controller?.leaderKeyReleased(gdk_key_event_get_keycode(event))
             if gdk_key_event_get_keyval(event) == UInt32(GDK_KEY_Escape) { escapeHeld = false }
         }
+        let pressed = type == GDK_BUTTON_PRESS || type == GDK_TOUCH_BEGIN
+        let userActed = pressed || type == GDK_KEY_PRESS
+        if userActed { controller?.noteUserActivity() }
         if type == GDK_KEY_PRESS, dropsEscapeRepeat(event) { return 1 }
         if type == GDK_KEY_PRESS {
             if handleNativeKey(event) { return 1 }
@@ -666,13 +669,9 @@ final class LinuxHtmlOverlayPage {
                 return 1
             }
         }
-        if type == GDK_BUTTON_PRESS || type == GDK_KEY_PRESS {
-            promptSilenced = false
-            store?.noteUserActivity()
-        }
+        if userActed { promptSilenced = false }
         // GTK also moves the focus into a page without a press.
-        if type == GDK_BUTTON_PRESS || type == GDK_TOUCH_BEGIN,
-           let slot = store?.htmlOverlaySlot(id), let pane = slot.pane, slot.session.focusedPane != pane {
+        if pressed, let slot = store?.htmlOverlaySlot(id), let pane = slot.pane, slot.session.focusedPane != pane {
             controller?.paneDidFocus(pane, in: slot.session)
         }
         return 0
