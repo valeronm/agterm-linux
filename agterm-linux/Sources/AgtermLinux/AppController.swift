@@ -366,12 +366,18 @@ final class AppController {
         createWorkspaceFromGUI()
         reconcile()
     }
-    func selectSession(_ id: UUID, userInitiated: Bool = true, reveal: Bool = true) {
+    func selectSession(_ id: UUID, userInitiated: Bool = true, reveal: Bool = true, uncovering: Bool = false) {
         let prev = store.selectedSessionID
         if prev != id { endSearchForSelectionChange() }
         if userInitiated { noteUserActivity() }
         store.openSession(id, recordsHistory: userInitiated, reveals: reveal)
         NotificationManager.withdraw(windowID: windowID, sessionID: id)
+        if uncovering {
+            // Uncovering before the store switches would present a remote ask held back in the old session, which the
+            // switch then cancels; `showActive` under a zoom focuses the zoomed pane, which overwrites `splitFocused`.
+            uncoverSelectedSession()
+            if let session = store.activeSession { syncSplit(session) }
+        }
         showActive()
         syncSidebarSelection()
         updateTitle()

@@ -536,16 +536,15 @@ private let onRevealAction: @MainActor @convention(c) (OpaquePointer?, OpaquePoi
         hasSplit: session?.hasSplit ?? false,
         coverActive: (session?.programOverlayVisible ?? false) || (session?.scratchActive ?? false)
     ), let session else { return }
-    let wantSplit = focus == .split
-    session.splitFocused = wantSplit
     gtk_window_present(WIN(controller.windowPointer))
-    controller.selectSession(id)
+    session.splitFocused = focus == .split
+    controller.selectSession(id, uncovering: true)
     if focus == .overlay,
        let cover = session.programOverlayVisible ? controller.overlaySurfaces[id] : controller.scratchSurfaces[id] {
         cover.grabFocus(supersedingPopoverCapture: true)
     } else {
-        controller.sessionFocusTarget(for: id, wantSplit: wantSplit)?
-            .grabFocus(supersedingPopoverCapture: true)
+        controller.focusActiveSurface(askTakesFromEntries: true)
+        controller.invalidatePopoverSearchEntryCapture()
     }
 }
 

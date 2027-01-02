@@ -2111,6 +2111,28 @@ def verify_dashboard_modal(env):
             lambda: not window_tree(env, window_id).get("zoomedSurface"),
             "Exit Terminal Zoom did not restore the normal window",
         )
+
+        target = ("--target", session_id, "--json")
+        ask = raw_control_json(env, {
+            "cmd": "ask.open", "target": session_id,
+            "args": {"title": "Hidden pane", "buttons": [{"id": "ok", "label": "OK"}],
+                     "defaultButton": "ok", "pane": "right", "window": window_id},
+        })
+        assert ask["ok"], ask
+        control_json(env, "session", "split", "off", *target)
+        control_json(env, "session", "focus", "left", *target)
+        control_json(env, "dashboard", f"{session_id}:right", "--json")
+        press_return(process.pid, window_title="modal-session")
+        wait_for(
+            lambda: not window_tree(env, window_id).get("dashboardMembers"),
+            "Enter on the cell of the hidden split pane did not close the dashboard",
+        )
+        press_return(process.pid, window_title="modal-session")
+        wait_for(
+            lambda: raw_control_json(env, {"cmd": "ask.result", "target": ask["result"]["id"]})
+            ["result"]["ask"]["result"] == "answered",
+            "Return did not answer the question in the hidden split pane picked in the dashboard",
+        )
         print("OK: dashboard single-click, modal titles, exact panes, and zoom exclusion")
     except AssertionError:
         describe_tree(app)
@@ -2927,6 +2949,23 @@ def verify_notification_reveal(env):
         assert next(
             item for item in window_list(env) if item["id"] == secondary_id
         )["open"], "notification reveal disturbed the surviving window"
+
+        control_json(env, "window", "close", secondary_id, "--json")
+        target = ("--target", session_id, "--json")
+        control_json(env, "session", "split", "off", *target)
+        for cover, show in (("quick terminal", ("quick", "show")), ("zoom", ("surface", "zoom", "show")),
+                            ("dashboard", ("dashboard", "--mru"))):
+            control_json(env, "session", "focus", "left", *target)
+            control_json(env, *show, "--json")
+            activate_reveal_action(env, identity)
+            wait_for(revealed_split, f"notification reveal behind the {cover} did not select the split pane")
+            tree = window_tree(env, primary_id)
+            assert not any(tree.get(key) for key in ("quickVisible", "zoomedSurface", "dashboardMembers")), (
+                f"notification reveal left the {cover} over the pane")
+            owner = keyboard_owner(
+                os.path.join(env["AGTERM_STATE_DIR"], f"reveal-{show[0]}"), process.pid)
+            assert owner == f"owner={session_id}/{primary_id}/right", (
+                f"notification reveal behind the {cover} did not show the hidden split pane (marker read {owner!r})")
         assert process.poll() is None, "notification reveal terminated the application"
         print("OK: notification action reopens its encoded window and split pane")
     except AssertionError:

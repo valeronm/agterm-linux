@@ -56,9 +56,7 @@ extension AppController {
 
     func openDashboard(members: [DashboardMember], fontMode: DashboardFontMode) {
         guard !members.isEmpty else { return }
-        if terminalZoom.target != nil { setTerminalZoom(.off, target: nil) }
-        if dashboard.isOpen { closeDashboard(refocus: false) }
-        if quickVisible { setQuick(false) }
+        uncoverSelectedSession()
         if paletteWindow != nil { closePalette() }
         searchSurface?.endSearch()
         cancelSessionSwitch()
@@ -97,6 +95,8 @@ extension AppController {
         dashboardRuntime.targets = [:]
         dashboardRuntime.clickContexts = []
         dashboard.close()
+        // `syncSplit` skips a session the dashboard shows, and GTK cannot focus a pane that is still hidden.
+        if let session = store.activeSession { syncSplit(session) }
         updateDashboardButton()
         refreshPaneOverlayCoverage()
         resumeAutoFollow()

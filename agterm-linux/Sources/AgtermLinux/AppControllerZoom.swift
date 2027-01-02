@@ -160,6 +160,12 @@ extension AppController {
 
     var selectedSessionCovered: Bool { dashboard.isOpen || quickVisible || terminalZoom.target != nil }
 
+    func uncoverSelectedSession() {
+        setTerminalZoom(.off, target: nil)
+        closeDashboard(refocus: false)
+        if quickVisible { setQuick(false) }
+    }
+
     var zoomTitleSessionName: String? { presentedSession?.displayName }
 
     /// Quick remains logically open across a session zoom, but its card must yield to the zoomed deck.
