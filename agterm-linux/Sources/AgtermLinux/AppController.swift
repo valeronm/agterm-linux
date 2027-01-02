@@ -829,19 +829,6 @@ final class AppController {
         updateToggleIcons()
     }
 
-    /// Focus the active session's primary or split pane — the MODEL entry point, for role-named callers.
-    func focusPane(wantSplit: Bool) {
-        guard let id = store.selectedSessionID, store.session(withID: id)?.hasSplit == true else { return }
-        sessionFocusTarget(for: id, wantSplit: wantSplit)?.grabFocus(supersedingPopoverCapture: true)
-    }
-
-    /// PHYSICAL: the arrow keys and `focusLeftPane`/`focusRightPane` name a direction on screen, so this
-    /// follows the paned slots, which invert after a promotion ([[libghostty]]).
-    func focusPane(left: Bool) {
-        guard let id = store.selectedSessionID else { return }
-        focusPane(wantSplit: primaryInEndSlot(id) ? left : !left)
-    }
-
     /// Show a persistent, centered message when the GtkGLArea can't create a GL context (VM/headless/
     /// llvmpipe-less/Wayland-no-GL) — the terminal can't render, so explain it instead of a blank pane.
     func showGLError() {

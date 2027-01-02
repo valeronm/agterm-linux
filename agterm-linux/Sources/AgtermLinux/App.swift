@@ -543,10 +543,8 @@ private let onRevealAction: @MainActor @convention(c) (OpaquePointer?, OpaquePoi
     if focus == .overlay,
        let cover = session.programOverlayVisible ? controller.overlaySurfaces[id] : controller.scratchSurfaces[id] {
         cover.grabFocus(supersedingPopoverCapture: true)
-    } else if session.hasSplit {
-        controller.focusPane(wantSplit: wantSplit)
     } else {
-        controller.sessionFocusTarget(for: id, wantSplit: false)?
+        controller.sessionFocusTarget(for: id, wantSplit: wantSplit)?
             .grabFocus(supersedingPopoverCapture: true)
     }
 }

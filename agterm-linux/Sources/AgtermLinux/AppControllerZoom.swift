@@ -158,6 +158,8 @@ extension AppController {
         zoomedSessionID.flatMap { store.session(withID: $0) } ?? store.activeSession
     }
 
+    var selectedSessionCovered: Bool { dashboard.isOpen || quickVisible || terminalZoom.target != nil }
+
     var zoomTitleSessionName: String? { presentedSession?.displayName }
 
     /// Quick remains logically open across a session zoom, but its card must yield to the zoomed deck.

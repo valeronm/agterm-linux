@@ -694,7 +694,7 @@ extension AppController {
         if let active { updatePaneDim(active) }
         updateCoverDimming()
         LinuxHtmlOverlayRegistry.shared.refreshVisibility(in: store, selected: active?.id,
-                                                          covered: dashboard.isOpen || quickVisible || terminalZoom.target != nil)
+                                                          covered: selectedSessionCovered)
         if focus, terminalZoom.target != nil {
             focusActiveSurface()
         } else if focus, !focusedAsk, !askOverCover, let active {
@@ -741,7 +741,7 @@ extension AppController {
     /// Hand the keyboard to whichever surface is on screen and should own it. `refocusIfStranded()` is
     /// this plus the "GTK actually stranded focus" guard; reach it directly only when the loss is one
     /// that guard cannot see.
-    func focusActiveSurface() {
+    func focusActiveSurface(askTakesFromEntries: Bool = false) {
         // Teardown paths clear their own zoom target first, so a stale target is not a case to design for.
         if let target = terminalZoom.target {
             surface(for: target)?.grabFocus()
@@ -752,7 +752,7 @@ extension AppController {
             return
         }
         guard !dashboard.isOpen, let session = store.activeSession else { return }
-        if focusAsk(in: session) { return }
+        if focusAsk(in: session, takingFromEntries: askTakesFromEntries) { return }
         if let page = session.topmostHtmlOverlay,
            let view = LinuxHtmlOverlayRegistry.shared.existing(page.id) {
             gtk_widget_grab_focus(W(view.webView))
@@ -949,6 +949,34 @@ extension AppController {
         case .split: paneDidFocus(.right, in: session)
         default: paneDidFocus(nil, in: session)
         }
+    }
+
+    /// MODEL: `wantSplit` picks a pane by role, whichever side of the screen it is on.
+    func focusPane(wantSplit: Bool) {
+        guard !selectedSessionCovered, let session = store.activeSession, !session.scratchActive,
+              !wantSplit || session.splitSurface != nil else { return }
+        // With the split hidden, the target pane's overlay can be the one that draws above the session's.
+        guard !session.coverOverlayVisible || session.paneOverlayHoldsCover(wantSplit ? .right : .left) else { return }
+        setSplitFocus(wantSplit, of: session)
+    }
+
+    /// PHYSICAL: the arrow keys and `focusLeftPane`/`focusRightPane` name a direction on screen, so this
+    /// follows the paned slots, which invert after a promotion ([[libghostty]]).
+    func focusPane(left: Bool) {
+        guard let id = store.selectedSessionID else { return }
+        focusPane(wantSplit: primaryInEndSlot(id) ? left : !left)
+    }
+
+    func setSplitFocus(_ toSplit: Bool, of session: Session) {
+        guard session.hasSplit else { return }
+        store.setPaneFocus(toSplit, forSession: session.id)
+        syncSplit(session)
+        syncSidebar()
+        updateTitle()
+        guard store.selectedSessionID == session.id else { return }
+        showActive(focus: false)
+        focusActiveSurface(askTakesFromEntries: true)
+        invalidatePopoverSearchEntryCapture()
     }
 
     func paneDidFocus(_ pane: OverlayPane?, in session: Session) {

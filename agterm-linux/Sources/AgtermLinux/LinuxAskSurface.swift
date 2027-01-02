@@ -274,10 +274,10 @@ extension AppController {
         session.askTargetPane == nil
     }
 
-    func focusAsk(in session: Session) -> Bool {
+    func focusAsk(in session: Session, takingFromEntries: Bool = false) -> Bool {
         guard let ask = askToRefocus(in: session), gtk_widget_get_visible(W(ask.root)) != 0 else { return false }
-        let searching = searchSessionID == session.id && searchEntryHoldsKeyboard()
-        if !ask.hasKeyboard, !quickVisible, !searching, !renameEntryHoldsKeyboard() { ask.returnFocus() }
+        let typing = (searchSessionID == session.id && searchEntryHoldsKeyboard()) || renameEntryHoldsKeyboard()
+        if !ask.hasKeyboard, !quickVisible, takingFromEntries || !typing { ask.returnFocus() }
         return true
     }
 

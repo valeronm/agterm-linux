@@ -477,14 +477,7 @@ extension AppController: ControlActions {
             }
             let toSplit = parsed.wantsSplit(currentSplitFocused: session.splitFocused,
                                             primaryInEndSlot: primaryInEndSlot(id))
-            store.setPaneFocus(toSplit, forSession: id)
-            syncSplit(session)
-            syncSidebar()
-            updateTitle()
-            if store.selectedSessionID == id {
-                sessionFocusTarget(for: id, wantSplit: toSplit)?
-                    .grabFocus(supersedingPopoverCapture: true)
-            }
+            setSplitFocus(toSplit, of: session)
             return ok(id)
         }
     }

@@ -7113,7 +7113,8 @@ def verify_chrome_focus_buttons(env):
         wait_for(lambda: not ctx.tree().get("sidebarVisible"), "the sidebar did not hide before the page click")
         page = os.path.join(env["AGTERM_STATE_DIR"], "pane-page.html")
         with open(page, "w", encoding="utf-8") as file:
-            file.write("<title>ready</title><script>onmousedown = () => { document.title = 'clicked' }</script>")
+            file.write("<title>ready</title><script>onmousedown = () => { document.title = 'clicked' };"
+                       "onkeypress = (event) => { document.title = event.key }</script>")
         control_json(env, "session", "overlay", "open", "--html", page, "--js", "--pane", "left",
                      "--target", ctx.session_id, "--json")
 
@@ -7122,6 +7123,16 @@ def verify_chrome_focus_buttons(env):
 
         wait_for(lambda: page_title() == "ready", "the page over the left pane did not load")
         assert ctx.session().get("splitFocused"), "opening a page over the left pane marked that pane as focused"
+        for key, focus_page in (("s", lambda: press_x11_key("ctrl+shift+Left", ctx.process.pid)),
+                                ("c", lambda: control_json(env, "session", "focus", "left", "--target", ctx.session_id, "--json"))):
+            focus_page()
+            press_x11_key(key, ctx.process.pid)
+            wait_for(lambda: page_title() == key, "moving to the left pane did not give its page the keyboard")
+            assert not ctx.session().get("splitFocused"), "moving to the page's pane left the right pane marked as focused"
+            press_x11_key("ctrl+shift+Right", ctx.process.pid)
+            owner = ctx.owner_after(f"pane-page-leave-{key}")
+            assert owner == ctx.split_owner, (
+                f"the shortcut did not bring the keyboard from the page to the right pane (marker read {owner!r})")
         mouse_click(lambda: next(iter(collect(ctx.app, role="frame")), None), ctx.process.pid,
                     button="left", x_fraction=0.25)
         wait_for(lambda: page_title() == "clicked", "the click did not reach the page over the left pane")
@@ -7136,10 +7147,16 @@ def verify_chrome_focus_buttons(env):
         control_json(env, "session", "split", "off", "--target", ctx.session_id, "--json")
         owner = ctx.owner_after("split-hidden")
         assert owner == ctx.split_owner, f"hiding the split did not leave the right pane showing (marker read {owner!r})"
+        for key, pane in (("Left", ctx.session_owner), ("Right", ctx.split_owner)):
+            press_x11_key(f"ctrl+shift+{key}", ctx.process.pid)
+            owner = ctx.owner_after(f"split-hidden-{key}")
+            assert owner == pane, f"{key} did not swap the pane a hidden split shows (marker read {owner!r})"
         control_json(env, "session", "scratch", "on", "--target", ctx.session_id, "--json")
+        ctx.wait_scratch(True, "the scratch did not open over the hidden split")
+        press_x11_key("ctrl+shift+Left", ctx.process.pid)
         owner = ctx.owner_after("split-scratch")
-        assert owner == ctx.scratch_owner, f"the scratch opened without the keyboard (marker read {owner!r})"
-        assert ctx.session().get("splitFocused"), "the scratch marked the left pane as focused"
+        assert owner == ctx.scratch_owner, f"the scratch did not have the keyboard after the pane shortcut (marker read {owner!r})"
+        assert ctx.session().get("splitFocused"), "the left pane got marked as focused behind the scratch"
         control_json(env, "session", "scratch", "off", "--target", ctx.session_id, "--json")
         owner = ctx.owner_after("split-scratch-close")
         assert owner == ctx.split_owner, (

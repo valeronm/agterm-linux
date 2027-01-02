@@ -116,11 +116,10 @@ extension AppController {
         guard dashboard.members.contains(member) else { return }
         noteUserActivity()
         store.openSession(member.session)
-        if let session = store.session(withID: member.session) {
-            session.splitFocused = member.surface == .split
-        }
+        let session = store.session(withID: member.session)
+        session?.splitFocused = member.surface == .split
         closeDashboard(refocus: false)
-        focusPane(wantSplit: member.surface == .split)
+        if let session { setSplitFocus(member.surface == .split, of: session) }
         // The selection above cleared the visited row's unseen badge and auto-reset glyph in the store.
         syncSidebar()
     }

@@ -33,9 +33,13 @@ extension Session {
     /// sessionCoverHeld: a pane overlay opened after the session-wide program or page is shown on a laid-out
     /// pane, so it draws above that cover. Local presentation only: a replica page still reports its own bit.
     var sessionCoverHeld: Bool {
-        OverlayPane.allCases.contains { pane in
-            paneOverlay(pane).map { $0.holdsSessionCover && !$0.hidden } == true && rendersPane(pane)
-        }
+        OverlayPane.allCases.contains { paneOverlayHoldsCover($0) && rendersPane($0) }
+    }
+
+    /// paneOverlayHoldsCover says whether `pane`'s overlay would draw above the session-wide cover with the pane
+    /// laid out, as it may not be now.
+    public func paneOverlayHoldsCover(_ pane: OverlayPane) -> Bool {
+        paneOverlay(pane).map { $0.holdsSessionCover && !$0.hidden } == true
     }
 
     /// coverOverlayVisible is `coverOverlayActive` minus a hidden occupant: the input-exclusion question.
