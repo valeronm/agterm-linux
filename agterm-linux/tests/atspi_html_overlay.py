@@ -228,6 +228,25 @@ def verify_html_overlay(env, state):
         assert cli("session", "overlay", "close", "--target", session,
                    "--window", window, "--json")["ok"]
 
+        dialogs = os.path.join(pages, "dialogs.html")
+        with open(dialogs, "w", encoding="utf-8") as target:
+            target.write('<!doctype html><title>Dialogs</title><body style="height:90vh"><script>'
+                         'onbeforeunload = () => "stay"; onkeydown = () => document.title = "used";'
+                         'alert("x"); document.title = `answered ${confirm("x")} ${prompt("x", "default")}`;</script>')
+        opened = cli("session", "overlay", "open", "--html", dialogs, "--js",
+                     "--target", session, "--window", window, "--json")
+        assert opened["ok"], opened
+        wait_for(lambda: page() and page()["state"] == "loaded" and page().get("title") == "answered false null",
+                 "a page's alert, confirm or prompt was not dismissed")
+        send_into_page("key", "a")
+        wait_for(lambda: page().get("title") == "used", "the key did not reach the page")
+        assert cli("session", "overlay", "reload", "--current", "--target", session,
+                   "--window", window, "--json")["ok"]
+        wait_for(lambda: page()["state"] == "loaded" and page().get("title") == "answered false null",
+                 "a page refused to be reloaded")
+        assert cli("session", "overlay", "close", "--target", session,
+                   "--window", window, "--json")["ok"]
+
         print("OK: WebKit loaded full, floating, pane, and HTTP pages; JavaScript, file grants, and URI-list paste stayed scoped")
     finally:
         stop(process)

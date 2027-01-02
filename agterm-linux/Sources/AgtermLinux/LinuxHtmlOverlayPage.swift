@@ -703,7 +703,14 @@ private let onHtmlPermission: @MainActor @convention(c) (OpaquePointer?, OpaqueP
 private let onHtmlFileChooser: @MainActor @convention(c) (OpaquePointer?, OpaquePointer?, gpointer?) -> gboolean =
     { _, request, _ in webkit_file_chooser_request_cancel(request); return 1 }
 private let onHtmlScriptDialog: @MainActor @convention(c) (OpaquePointer?, OpaquePointer?, gpointer?) -> gboolean =
-    { _, dialog, _ in webkit_script_dialog_close(dialog); return 1 }
+    { _, dialog, _ in
+        // WebKit keeps the page unless this is confirmed, though its documentation has TRUE mean Stay.
+        if webkit_script_dialog_get_dialog_type(dialog) == WEBKIT_SCRIPT_DIALOG_BEFORE_UNLOAD_CONFIRM {
+            webkit_script_dialog_confirm_set_confirmed(dialog, 1)
+        }
+        // WebKit closes the dialog after this returns, and crashes on one closed here.
+        return 1
+    }
 private let onHtmlProcessTerminated: @MainActor @convention(c) (OpaquePointer?, Int32, gpointer?) -> Void = { _, _, data in
     htmlPage(data)?.fail("web content process terminated")
 }
