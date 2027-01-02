@@ -9,7 +9,6 @@ final class DashboardRuntime {
     var titleLabel: OpaquePointer?
     var keyController: OpaquePointer?
     var frames: [DashboardMember: OpaquePointer] = [:]
-    var targets: [DashboardMember: TerminalZoomTarget] = [:]
     var statusIcons: [DashboardMember: OpaquePointer] = [:]
     var clickContexts: [DashboardClickContext] = []
     var clickIntent = DashboardClickIntent()
@@ -92,10 +91,9 @@ extension AppController {
         dashboardRuntime.header = nil
         dashboardRuntime.titleLabel = nil
         dashboardRuntime.frames = [:]
-        dashboardRuntime.targets = [:]
         dashboardRuntime.clickContexts = []
         dashboard.close()
-        // `syncSplit` skips a session the dashboard shows, and GTK cannot focus a pane that is still hidden.
+        // An ask whose pane is still hidden here never gets the keyboard, even once the pane is shown.
         if let session = store.activeSession { syncSplit(session) }
         updateDashboardButton()
         refreshPaneOverlayCoverage()
@@ -260,7 +258,6 @@ extension AppController {
             gtk_widget_add_controller(W(frame), click)
             gtk_grid_attach(cast(grid), W(frame), Int32(index % cols), Int32(index / cols), 1, 1)
             dashboardRuntime.frames[member] = frame
-            dashboardRuntime.targets[member] = target
         }
 
         let keys = gtk_event_controller_key_new()

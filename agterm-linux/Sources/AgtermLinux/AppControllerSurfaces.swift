@@ -385,13 +385,8 @@ extension AppController {
     }
 
     func syncSplit(_ s: Session) {
-        if dashboard.isOpen,
-           dashboardRuntime.targets.values.contains(where: {
-               if case .session(let id, _) = $0 { return id == s.id }
-               return false
-           }) { return }
-        // `layoutSplit` is the only site that parents a pane host and needs both; without the primary a
-        // freshly created split host would stay unparented and floating forever.
+        // `layoutSplit` is the only site that parents a split pane host and needs both; without the primary a
+        // freshly created one would stay unparented and floating forever.
         guard let paned = sessionPanes[s.id], let primaryHost = primaryPaneHosts[s.id] else { return }
         if s.isSplit, splitSurfaces[s.id] == nil {
             let launch = paneLaunchProvider(for: s, pane: .right)

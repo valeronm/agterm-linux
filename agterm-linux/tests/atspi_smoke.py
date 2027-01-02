@@ -2133,6 +2133,16 @@ def verify_dashboard_modal(env):
             ["result"]["ask"]["result"] == "answered",
             "Return did not answer the question in the hidden split pane picked in the dashboard",
         )
+
+        control_json(env, "session", "focus", "left", *target)
+        control_json(env, "session", "new", "--json")
+        control_json(env, "dashboard", "--mru", "--json")
+        control_json(env, "session", "focus", "right", *target)
+        control_json(env, "dashboard", "--close", "--json")
+        control_json(env, "session", "select", *target)
+        owner = keyboard_owner(os.path.join(env["AGTERM_STATE_DIR"], "dashboard-hidden-split"), process.pid)
+        assert owner == f"owner={session_id}/{window_id}/right", (
+            f"session focus under the dashboard did not show the hidden split pane (marker read {owner!r})")
         print("OK: dashboard single-click, modal titles, exact panes, and zoom exclusion")
     except AssertionError:
         describe_tree(app)
